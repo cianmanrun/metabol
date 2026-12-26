@@ -670,7 +670,7 @@ let chosen = 3,
 function home() {
   return `<div class="record">$ENZYMEMM &nbsp; / &nbsp; Market making on Solana</div>
  <div class="intro"><div class="seal"><img src="enzymemm.png" alt="" width="78" height="78"></div><div><h1>EnzymeMM · Market Making Through Token Metabolism</h1><div class="byline">${route('market', 'Token market')} &nbsp; / &nbsp; ${route('analytics', 'Launch analytics')} &nbsp; / &nbsp; ${route('fees', 'Check creator fees')}</div><p class="question">How long can a token keep its market liquid after trading slows down?</p></div></div>
- <p class="abstract"><b>The metabolism of a token.</b> Trading generates creator fees in SOL. EnzymeMM acts like an enzyme, guiding how creators divide those fees among PumpSwap liquidity, operating reserves and an optional burn budget. When reserves cover less than 72 hours of operating costs, the adaptive plan prioritizes survival over growth by raising the recommended reserve share from 55% to 85%.</p>
+ <p class="abstract"><b>The metabolism of a token.</b> Every trade generates creator fees. EnzymeMM acts as an enzyme, regulating how these fees are allocated across liquidity, reserves and token burns. As reserves decline, the system prioritizes survival over growth.</p>
  <div class="interactive"><div class="row">${route('launch', 'Launch a token', 'button primary')}${route('market', 'View market', 'button')}${route('guide', 'How it works')}</div><span class="muted">You approve each transaction.</span></div>
  <div id="home-data"></div>
  <div class="split home-budget"><section id="plan-panel"></section>${reserveTool()}</div>
