@@ -102,6 +102,14 @@ with sync_playwright() as pw:
  p.wait_for_function("document.querySelector('#lab-choose').options.length===2")
  p.reload()
  p.wait_for_selector('#study-plot svg')
+ go('automation')
+ p.fill('#auto-mint','invalid')
+ click('watch-auto')
+ assert 'valid Solana' in p.locator('#auto-message').inner_text()
+ assert p.locator('[data-act="watch-auto"]').get_attribute('aria-pressed')=='false'
+ p.select_option('#auto-plan [name=plan]','0')
+ assert '78%' in p.locator('#auto-bars').inner_text()
+ assert p.locator('#auto-plan').evaluate('el=>!el.checkValidity()')
  go('survival')
  p.fill('#held','12');p.fill('#spend','0.2');p.fill('#record-name','QA')
  click('save-reading');assert 'Defense' in p.locator('#readings').inner_text()
@@ -166,7 +174,7 @@ with sync_playwright() as pw:
  p.wait_for_selector('#ca')
  for w in [320,390,768,960,1024,1440]:
   p.set_viewport_size({'width':w,'height':855})
-  for page in ['', 'market','launch','fees','liquidity','activity','analytics','ecosystem','survival','research','metabolism','guide','token/So11111111111111111111111111111111111111112']:
+  for page in ['', 'market','launch','fees','liquidity','activity','analytics','ecosystem','survival','research','metabolism','automation','guide','token/So11111111111111111111111111111111111111112']:
    go(page)
    assert p.title().startswith('EnzymeMM') and 'Metabol' not in p.locator('body').inner_text()
    diff=p.evaluate("document.body.scrollWidth-innerWidth")

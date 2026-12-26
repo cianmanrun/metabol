@@ -2,7 +2,7 @@
 
 [Home](https://cianmanrun.github.io/metabol/) · [Market](https://cianmanrun.github.io/metabol/#/market) · [Launch](https://cianmanrun.github.io/metabol/#/launch)
 
-EnzymeMM is a wallet-operated market-making interface for Solana token creators. It connects to Solana mainnet. Each write requires a signature. There is no server-side trading account.
+EnzymeMM is a wallet-operated market-making interface for Solana token creators. It connects to Solana mainnet. Each write requires a signature. Web operations require wallet approval. The optional [self-hosted liquidity runner](AUTOMATION.md) uses an operator-controlled signer for a specific budget and token.
 
 ## Workflow
 
@@ -11,6 +11,8 @@ EnzymeMM is a wallet-operated market-making interface for Solana token creators.
 3. **Market.** The same transaction includes an SPL Noop instruction with the read-only public index address and a budget choice. Each page reads 12 recent index references. The reader checks for successful execution, a single Pump create_v2, creator and mint signers, matching creator and a valid budget marker. New launches use the EnzymeMM:v1 tag. The reader also accepts the previous Metabol:v1 format on the same index to preserve historical receipts. The tag format is public and anyone can use it. It proves that a transaction follows this convention, not that it was submitted from this particular domain. Search and sorting apply to loaded records. Receipt availability depends on RPC history. Submitted signatures are also kept locally for convenience.
 4. **Creator fees.** Read the direct creator SOL vault and PumpSwap creator WSOL fees, then review a claim to the connected creator wallet. These balances are wallet-wide and exclude split arrangements and unrelated quote currencies. Budgets suggest a reserve, liquidity and burn allocation without automatically directing the proceeds. Adaptive uses 85 / 10 / 5 if available SOL is below 72 hours of the supplied hourly expenses.
 5. **Liquidity.** After graduation, check the canonical PumpSwap pool. Supply both assets or redeem LP for both assets using the Pump AMM SDK with 0.5% slippage tolerance. The SDK may unwrap WSOL. Review wallet changes and the precise mint before signing. LP deposits can lose value. A separate Burn action permanently destroys the specified tokens from the connected wallet's associated account. No scheduled trading, buybacks, automatic burning or custody.
+
+6. **Automation.** [Inspect a mint](https://cianmanrun.github.io/metabol/#/automation), review the recipient and export a limited plan. Direct SOL wallets can hold rewards from multiple mints. A verified Pump configuration with one 100% wallet recipient can be distributed per mint. The browser can review a manual claim for that recipient. A separate local runner can collect fees and supply liquidity after graduation. Never put a signing key on GitHub Pages.
 
 ## Data sources
 

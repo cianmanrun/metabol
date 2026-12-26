@@ -1,5 +1,6 @@
 import bs58 from 'bs58'
-export const rpcUrl = 'https://solana-rpc.publicnode.com'
+export const rpcUrl =
+  typeof ENZYME_RUNNER_RPC === 'string' ? ENZYME_RUNNER_RPC : 'https://solana-rpc.publicnode.com'
 export const registry = 's1uQJec3J5Wp5LQn838j3UW3jF3744C6BZ68EXhJqNx'
 export const noop = 'noopb9bkMVfRPU8AsbpTUg8AQkHtKwMYZiFUjNRtMmV'
 export const program = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'

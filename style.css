@@ -3025,3 +3025,58 @@ dd {
     margin-top: 3px;
   }
 }
+
+.robot .row {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.robot .ack {
+  display: flex;
+  gap: 9px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.robot .ack input {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0;
+}
+.robot .allocation {
+  margin-top: 16px;
+}
+.robot #auto-read dd,
+.robot #auto-decision,
+.robot #auto-result,
+.robot #auto-message {
+  overflow-wrap: anywhere;
+}
+.robot #auto-decision,
+.run-code {
+  display: block;
+  padding: 10px 12px;
+  background: var(--tint);
+  border-left: 2px solid var(--brand);
+  overflow-wrap: anywhere;
+  margin: 15px 0;
+  font-size: 13px;
+}
+.robot #auto-message {
+  font: 12px/1.5 var(--mono);
+  color: var(--anchor);
+}
+.robot .fields {
+  margin-bottom: 12px;
+}
+.robot .steps li {
+  line-height: 1.55;
+}
+.robot h2 {
+  margin-top: 22px;
+}
+
+.robot .splitkey b {
+  display: block;
+  font-family: var(--mono);
+  margin-top: 4px;
+}

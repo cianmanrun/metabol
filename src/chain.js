@@ -15,6 +15,8 @@ import {
 } from '@solana/spl-token'
 import {
   creatorVaultPda,
+  feeSharingConfigPda,
+  PUMP_FEE_PROGRAM_ID,
   PUMP_SDK,
   OnlinePumpSdk,
   canonicalPumpPoolPda,
@@ -85,6 +87,7 @@ export async function curve(mint) {
         ? units(b.realQuoteReserves)
         : null,
     complete: b.complete,
+    pendingFee: b.creatorFee?.toString() || '0',
     curve: curve.toString(),
     pool: canonicalPumpPoolPda(p).toString(),
   }
@@ -108,8 +111,8 @@ export async function poolInfo(mint, address) {
     base: s.userBaseAccountInfo?.data.readBigUInt64LE(64) || 0n,
   }
 }
-export async function liquidity(mint, address, value, withdraw) {
-  const { s, decimals, lpDecimals, pool, lp, base } = await poolInfo(mint, address)
+export async function liquidity(mint, address, value, withdraw, state) {
+  const { s, decimals, lpDecimals, pool, lp, base } = state || (await poolInfo(mint, address))
   const a = new BN(amount(value, withdraw ? lpDecimals : 9).toString())
   if (withdraw) {
     if (a.gt(new BN(lp.toString()))) throw Error('Amount exceeds your LP balance.')
@@ -133,6 +136,10 @@ export async function liquidity(mint, address, value, withdraw) {
   if (q.maxBase.gt(new BN(base.toString())))
     throw Error('You need up to ' + units(q.maxBase, decimals) + ' tokens alongside SOL.')
   return {
+    pool,
+    maxBase: BigInt(q.maxBase.toString()),
+    maxQuote: BigInt(q.maxQuote.toString()),
+    lpOut: BigInt(q.lpToken.toString()),
     instructions: await amm.depositInstructionsInternal(s, q.lpToken, q.maxBase, q.maxQuote),
     summary:
       'Deposit up to ' +
@@ -226,3 +233,83 @@ export async function send(prepared, wallet, onSigned) {
 }
 
 export const creatorAddress = (address) => creatorVaultPda(key(address)).toString()
+
+export async function automationRead(mint, address) {
+  const c = await curve(mint)
+  if (!c) throw Error('This mint has no Pump bonding curve.')
+  if (c.sol === null) throw Error('Automation supports only SOL quotes.')
+  const source = await feeSource(mint, c)
+  if (address && address !== source.recipient) throw Error('Fee recipient changed. Review the plan again.')
+  const user = key(source.recipient)
+  const [lamports, fees, wrapped] = await Promise.all([
+    conn.getBalance(user, 'finalized'),
+    vault(c.creator),
+    conn.getAccountInfo(getAssociatedTokenAddressSync(NATIVE_MINT, user), 'confirmed'),
+  ])
+  if (!Number.isSafeInteger(lamports)) throw Error('Wallet balance cannot be represented exactly.')
+  const result = {
+    creator: source.recipient,
+    feeAccount: c.creator,
+    mode: source.mode,
+    mint,
+    sol: true,
+    complete: c.complete,
+    pool: c.pool,
+    balance: BigInt(lamports),
+    fees: fees === '0' ? 0n : amount(fees),
+    wrapped: !!wrapped,
+  }
+  if (source.mode === 'sole') result.fees += BigInt(c.pendingFee)
+  if (!result.complete) return result
+  const state = await poolInfo(mint, source.recipient)
+  if (state.s.userQuoteAccountInfo) result.wrapped = true
+  if (state.s.pool.coinCreator && !state.s.pool.coinCreator.equals(key(c.creator)))
+    throw Error('Pool and curve fee sources disagree.')
+  if (source.mode === 'sole') result.fees += BigInt(state.s.pool.creatorFees?.toString() || '0')
+  return {
+    ...result,
+    inventory: state.base,
+    decimals: state.decimals,
+    lp: state.lp,
+    lpDecimals: state.lpDecimals,
+    state,
+  }
+}
+export async function automationClaim(read) {
+  if (read.mode === 'direct') return claim(read.creator)
+  if (read.mode !== 'sole') throw Error('Unsupported fee source.')
+  const { instructions } = await pump.buildDistributeCreatorFeesInstructions(key(read.mint), {
+    payer: key(read.creator),
+  })
+  const latest = await curve(read.mint)
+  if (
+    !latest ||
+    latest.creator !== read.feeAccount ||
+    (await feeSource(read.mint, latest)).recipient !== read.creator
+  )
+    throw Error('Fee configuration changed before distribution.')
+  return { instructions }
+}
+export async function automationQuote(read, limit) {
+  // Size the input so the SDK's 0.5% slippage allowance also fits the approved cap.
+  const input = (limit * 10000n) / 10050n
+  return liquidity(read.mint, read.creator, units(input), false, read.state)
+}
+
+export async function feeSource(mint, c) {
+  const token = key(mint)
+  if (PublicKey.isOnCurve(key(c.creator))) return { mode: 'direct', recipient: c.creator }
+  const config = feeSharingConfigPda(token)
+  if (!config.equals(key(c.creator))) throw Error('Program-controlled creator. Use manual review.')
+  const record = await conn.getAccountInfo(config)
+  if (!record || !record.owner.equals(PUMP_FEE_PROGRAM_ID)) throw Error('Unexpected fee configuration owner.')
+  const shares = PUMP_SDK.decodeSharingConfig(record)
+  if (!shares.mint.equals(token)) throw Error('Fee configuration mint mismatch.')
+  if (
+    shares.shareholders.length !== 1 ||
+    shares.shareholders[0].shareBps !== 10000 ||
+    !PublicKey.isOnCurve(shares.shareholders[0].address)
+  )
+    throw Error('Multiple or program-controlled recipients. Use manual review.')
+  return { mode: 'sole', recipient: shares.shareholders[0].address.toString() }
+}

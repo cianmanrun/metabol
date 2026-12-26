@@ -5,3 +5,7 @@ node_modules/
 .DS_Store
 playwright-report/
 test-results/
+
+*.sqlite*
+*.keypair.json
+runner-state/

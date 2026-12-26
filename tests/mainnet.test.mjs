@@ -117,3 +117,47 @@ test('sensible policy totals and valid mint addresses', () => {
   assert(!address('11111'))
   assert(!address('0'.repeat(44)))
 })
+
+test('isolated operator signature is verified and journal failure prevents broadcast', async () => {
+  const { action } = await fixture()
+  const tx = new Transaction({
+    feePayer: payer.publicKey,
+    recentBlockhash: Keypair.generate().publicKey.toString(),
+  }).add(...action.instructions)
+  tx.partialSign(action.signer)
+  const original = globalThis.fetch
+  let observed
+  const calls = []
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body)
+    calls.push(body.method)
+    assert.equal(body.method, 'getBlockHeight')
+    return new Response(JSON.stringify({ id: body.id, jsonrpc: '2.0', result: 1 }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    await assert.rejects(
+      lib.exports.send(
+        { tx, lastValidBlockHeight: 100 },
+        {
+          sign: async (t) => {
+            t.partialSign(payer)
+            return t.serialize()
+          },
+        },
+        (sig) => {
+          observed = sig
+          throw Error('journal unavailable')
+        },
+      ),
+      /journal unavailable/,
+    )
+    assert.deepEqual(calls, ['getBlockHeight', 'getBlockHeight'])
+    assert.equal(observed, bs58.encode(tx.signature))
+    assert.ok(tx.verifySignatures())
+  } finally {
+    globalThis.fetch = original
+  }
+})

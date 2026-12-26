@@ -1,3 +1,4 @@
+import { policy, decision, describe, initialState } from './automation.js'
 import { drawArea, reserveSeries, launchSeries } from './runway-chart.js'
 import { types, bands, stage, cost, runway, make, step, verify, validStudy, totals } from './model.js'
 import { coverageBands, coverage, policyFor, summary, rankRows } from './metrics.js'
@@ -164,10 +165,11 @@ const extra = {
   survival: 'Survival rankings',
   research: 'Strategy research',
   metabolism: 'Fee ledger',
+  automation: 'Liquidity automation',
 }
 function sidebar() {
   $('#margin').innerHTML =
-    `<section><h3>Get started</h3>${route('launch', 'Launch a token')}${route('market', 'Browse the market')}${route('fees', 'Check creator fees')}${route('liquidity', 'Manage liquidity')}</section>
+    `<section><h3>Get started</h3>${route('launch', 'Launch a token')}${route('market', 'Browse the market')}${route('fees', 'Check creator fees')}${route('liquidity', 'Manage liquidity')}${route('automation', 'Automate liquidity')}</section>
  <section><h3>Current reading <small>Reserve</small></h3><div id="reading"></div>${btn('calculate', 'Calculate runway', 'aslink')}</section>
  <section><h3>Reserve levels</h3><div class="rungs">${coverageBands.map(([label], i) => `<button data-act="band:${i}"><i></i><span>${label}</span><small>${['120h +', '72–120h', '24–72h', '0–24h', '0h'][i]}</small></button>`).join('')}</div><div class="coverage">Reserve health <b id="health"></b></div><div class="muted">Measured against 120 hours of expenses.</div></section>
  <section id="side-plan"></section>
@@ -679,8 +681,8 @@ function home() {
  <li><b>Manage your position.</b> The pool quotes both sides of each trade. You decide when to add or remove liquidity. A change in price can leave you with less of either asset.</li></ol></section>
  <section><div class="section"><h2>Inside the fee budget</h2>${route('fees', 'View my fees')}</div>
  <div class="destinations"><div><b>Reserve</b><span>SOL kept in your wallet to pay ongoing costs.</span></div><div><b>Liquidity</b><span>The SOL side of a deposit. Your token balance must cover the other side.</span></div><div><b>Burn</b><span>An optional budget for retiring tokens. A burn destroys tokens you hold and cannot be reversed.</span></div></div>
- <p class="caption"><i>Control.</i> The launch records your chosen plan. Claims, deposits, withdrawals and burns each require your approval.</p>
- <div class="row">${route('liquidity', 'Manage liquidity', 'button')}${route('activity', 'Verify a transaction')}</div></section></div>
+ <p class="caption"><i>Control.</i> The launch records your chosen plan. Approve each action in your wallet, or authorize a separate runner for fee claims and deposits.</p>
+ <div class="row">${route('liquidity', 'Manage liquidity', 'button')}${route('automation', 'Automate liquidity')}${route('activity', 'Verify a transaction')}</div></section></div>
  <section class="notes lab-intro"><div><h2>What if trading stops?</h2><p>Compare how four strategies handle the same fees. Track the reserve hour by hour, stop income for up to 30 days, then replay the recovery.</p></div><div class="row">${btn('experiments', 'Run a reserve study', 'primary')}${route('research', 'Compare strategies')}</div></section>
  <section class="home-log"><div class="section"><h2>Latest EnzymeMM launches</h2>${route('market', 'View market')}</div><div id="latest">Reading the public index…</div>
  <div class="row">${route('analytics', 'Compare projects')}${route('activity', 'Launch history')}${out('https://solscan.io/account/' + registry, 'Solana index')}</div></section>
@@ -1226,7 +1228,7 @@ async function personal() {
 function token(mint) {
   return (
     title('Token details', 'Solana mainnet · ' + mint) +
-    `<div id="info">Reading token records…</div><div class="interactive"><div class="row">${pump(mint)}${out('https://solscan.io/token/' + mint, 'Solscan')}${route('liquidity/' + mint, 'Manage liquidity', 'button')}${btn('copy-token', 'Copy address')}</div></div><div id="market-label" class="record"></div>${figures()}<div class="split"><section><h2>Launch record</h2><div id="proof">Looking up launch…</div></section><section><h2>Bonding curve</h2><div id="curve">Reading Pump accounts…</div></section></div>`
+    `<div id="info">Reading token records…</div><div class="interactive"><div class="row">${pump(mint)}${out('https://solscan.io/token/' + mint, 'Solscan')}${route('liquidity/' + mint, 'Manage liquidity', 'button')}${route('automation/' + mint, 'Automate liquidity')}${btn('copy-token', 'Copy address')}</div></div><div id="market-label" class="record"></div>${figures()}<div class="split"><section><h2>Launch record</h2><div id="proof">Looking up launch…</div></section><section><h2>Bonding curve</h2><div id="curve">Reading Pump accounts…</div></section></div>`
   )
 }
 async function tokenInfo(mint, sig) {
@@ -1307,7 +1309,7 @@ function launch() {
    ['EnzymeMM fee', '0 SOL'],
    ['Creator fees', 'Paid to the creator'],
  ])}
- <p>After the curve completes, you can provide liquidity on PumpSwap. Trading, fee income and graduation are not guaranteed.</p>
+ <p>After the curve completes, you can provide liquidity on PumpSwap. For automation, use a dedicated creator wallet from the start. Trading, fee income and graduation are not guaranteed.</p>
  <p>Check all details. The mint and public metadata reference are permanent.</p>
  <button class="button primary" id="prepare">${wallet ? 'Review launch' : 'Connect wallet'}</button><p class="feedback" role="status"></p></section></form>`
   )
@@ -1317,12 +1319,12 @@ function fees() {
   return (
     title(
       'Creator fees',
-      'Read and claim SOL fees associated with your connected creator wallet across pump.fun and PumpSwap.',
+      'Read and claim direct SOL fees associated with your connected creator wallet across pump.fun and PumpSwap.',
     ) +
     `
  <div class="split"><section><h2>Available to claim</h2><div id="rewards">${wallet ? 'Looking up vaults…' : notice('Connect the wallet you used to launch.')}</div>
- ${wallet ? btn('claim', 'Review fee claim', 'primary') + ' ' + btn('reload', 'Refresh') : btn('wallet', 'Connect wallet', 'primary')}<p>Balances can include several tokens. Split-fee accounts, third-party rewards and other quote currencies are outside this balance.</p>
- <h2>What happens after a claim?</h2><p>SOL goes to your wallet. You can keep it there, pair it with tokens for liquidity, or buy tokens separately and burn them. A claim does not spend your SOL budget.</p>${route('liquidity', 'Manage liquidity', 'button')}</section>
+ ${wallet ? btn('claim', 'Review fee claim', 'primary') + ' ' + btn('reload', 'Refresh') : btn('wallet', 'Connect wallet', 'primary')}<p>Balances can include several tokens. This balance excludes fee-sharing accounts and other quote currencies.</p><p>Expecting a fee from a particular mint? ${route('automation', 'Look up the fee recipient')} and review a claim for a single-recipient configuration.</p>
+ <h2>What happens after a claim?</h2><p>SOL goes to your wallet. You can keep it there, pair it with tokens for liquidity, or buy tokens separately and burn them. A claim does not spend your SOL budget.</p>${route('liquidity', 'Manage liquidity', 'button')} &nbsp; ${route('automation', 'Automate liquidity')}</section>
  <section><h2>Plan this claim</h2><p>Budget percentages are recommendations. Only the available balance read from the two vaults is used.</p><label>Reserve / Liquidity / Burn (%)<select id="budget">${plans(plan)}</select></label>
  <div id="allocation">Connect a funded creator account to see calculated amounts.</div><p>The adaptive budget increases the reserve share to 85% when your current SOL balance covers less than 72 hours of your stated expenses.</p><label>Operating cost in SOL per hour <small>For the adaptive budget</small><input type="number" min="0" step="any" id="rate" placeholder="Enter your actual hourly costs"></label></section></div>`
   )
@@ -1341,7 +1343,7 @@ async function balances() {
     $('#funds').innerHTML = entries([
       ['Connected', addr(w.address)],
       ['SOL balance', units(solBalance.value)],
-      ['Claimable SOL', claimable],
+      ['Direct fees · SOL', claimable],
     ])
     if ($('#rewards')) {
       $('#rewards').innerHTML = '<div class="reading">' + claimable + ' SOL</div>' + addr(w.address)
@@ -1374,6 +1376,231 @@ function allocation() {
       ['Burn budget · ' + b + '%', units(burn) + ' SOL'],
     ])
 }
+function automation() {
+  const value = address(id) ? id : official
+  return (
+    title(
+      'Liquidity automation',
+      'Reinvest part of your creator fees into one PumpSwap pool. The LP tokens stay in the creator wallet.',
+      route('liquidity', 'Manual controls', 'button'),
+    ) +
+    `<div class="split robot">
+ <section><h2>01 · Inspect a token</h2>
+ <p>Read public balances without connecting a wallet. Use a direct SOL creator wallet or a single 100% fee recipient.</p>
+ <label>Token address<input id="auto-mint" autocomplete="off" placeholder="Paste the mint" value="${esc(value)}"></label>
+ <div class="row">${btn('inspect-auto', 'Check eligibility', 'primary')}${btn('watch-auto', 'Watch every minute')}</div>
+ <p id="auto-message" role="status">Read only · Monitoring off</p><div id="auto-read"></div><div class="feedback" role="status"></div>
+ <h2>Execution sequence</h2><ol class="steps"><li><b>Check.</b> Look for a graduated SOL pool, sufficient creator fees and matching token inventory.</li>
+ <li><b>Collect.</b> Claim eligible fees from the approved source. Wait for the final Solana receipt and calculate the actual net SOL increase.</li>
+ <li><b>Reinvest.</b> Quote the deposit again. Add SOL and tokens within the plan’s limits. Confirm the LP deposit before the next cycle.</li>
+ <li><b>Keep the rest.</b> Reserve and burn allocations remain in the wallet. No automated swaps, withdrawals or burns.</li></ol>
+ <p class="caption">Monitoring here only refreshes readings. The separate runner signs on your own machine, even when this page is closed.</p>
+ </section>
+ <section><h2>02 · Set a budget</h2><form id="auto-plan">
+ <label>Reserve / Liquidity / Burn (%)<select name="plan">${plans(chosen)}</select></label>
+ <div id="auto-bars"></div>
+ <div class="fields">
+ ${[
+   ['hourly', 'Hourly cost · SOL', 'Cost per hour'],
+   ['floor', 'Keep at least · SOL', 'Minimum 0.01'],
+   ['minClaim', 'Claim from · SOL', 'Minimum 0.001'],
+   ['perDeposit', 'Per deposit · SOL', 'Maximum'],
+   ['totalSol', 'Plan limit · SOL', 'All deposits'],
+   ['totalTokens', 'Plan limit · tokens', 'Matching inventory'],
+ ]
+   .map(
+     ([k, l, h]) => `<label>${l}<input inputmode="decimal" name="${k}" required placeholder="${h}"></label>`,
+   )
+   .join('')}
+ </div>
+ <label>Authorization period<select name="days"><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+ <p class="caption">The period starts when you export. Caps include the 0.5% price tolerance on deposits. Fees and account rent are separate. Pool positions can lose value.</p>
+ <label class="ack"><input name="walletWide" type="checkbox" required><span id="scope-label">I have checked the fee recipient and will use a dedicated wallet.</span></label>
+ <div id="auto-decision" role="status"></div>
+ <button type="submit" class="button primary">Export runner plan</button>
+ <p id="auto-result" role="status"></p>
+ </form></section></div>
+ <section class="notes"><h2>03 · Run on your own machine</h2><p>Export contains public addresses and budget limits only. The download cannot move funds. Use Node.js 24 and the repository’s locked dependencies to check the plan before enabling a signer.</p>
+ <div class="split"><div><h3>Check the plan</h3><code class="run-code">node tools/runner.mjs check enzymemm-plan.json</code><p>Verify the creator, pool, budget and expiry. Keep all keys outside this site and the repository.</p>
+ ${out(git + '/blob/main/AUTOMATION.md', 'Setup and operator guide')}</div>
+ <div><h3>Pause execution</h3><code class="run-code">node tools/runner.mjs pause enzymemm-plan.json</code><p>Pause stops new submissions on the runner host. An already submitted transaction can still settle. Use <code>status</code> on that host for the signature history.</p>
+ ${route('metabolism', 'Inspect creator fee history')} · ${route('activity', 'Activity')}</div></div></section>`
+  )
+}
+function automationEvents() {
+  const box = $('#auto-mint'),
+    form = $('#auto-plan'),
+    status = $('#auto-message'),
+    result = $('#auto-result'),
+    readout = $('#auto-read'),
+    info = $('#auto-decision'),
+    watch = $('[data-act="watch-auto"]'),
+    inspect = $('[data-act="inspect-auto"]')
+  let snapshot = null,
+    at = 0,
+    busy = false,
+    timer,
+    request = 0
+  function stop() {
+    clearInterval(timer)
+    timer = undefined
+    watch.textContent = 'Watch every minute'
+    watch.setAttribute('aria-pressed', 'false')
+  }
+  function getPlan() {
+    const data = Object.fromEntries(new FormData(form))
+    if (!snapshot || at < Date.now() - 90000) throw Error('Check eligibility again for a fresh reading.')
+    if (!data.walletWide) throw Error('Acknowledge the fee source first.')
+    const { days, ...fields } = data
+    return policy({
+      ...fields,
+      mint: snapshot.mint,
+      creator: snapshot.creator,
+      plan: +fields.plan,
+      expires: Date.now() + Number(days) * 86400000,
+      mode: snapshot.mode,
+      walletWide: snapshot.mode === 'direct',
+    })
+  }
+  function view() {
+    const i = Number(form.elements.plan.value)
+    let low = false
+    try {
+      low = snapshot && snapshot.balance < amount(form.elements.hourly.value) * 72n
+    } catch {}
+    const [name, r, l, b] = policyFor(i, low)
+    $('#auto-bars').innerHTML =
+      `<div class="allocation">${[r, l, b].map((n) => `<i style="width:${n}%"></i>`).join('')}</div><div class="splitkey">${['Reserve', 'Liquidity', 'Burn budget'].map((label, j) => `<span>${label}<b>${[r, l, b][j]}%</b></span>`).join('')}</div>`
+    if (!snapshot) {
+      info.textContent = 'Inspect a mint to calculate the next action.'
+      return
+    }
+    try {
+      const p = getPlan(),
+        next = decision(p, initialState(), snapshot)
+      info.textContent = 'New plan · ' + describe(next, snapshot)
+    } catch (e) {
+      info.textContent = form.matches(':valid')
+        ? e.message
+        : 'Complete the limits to preview the next action.'
+    }
+  }
+  async function load() {
+    if (busy || signing || !box.isConnected) return
+    const mint = box.value.trim(),
+      n = ++request
+    busy = true
+    inspect.disabled = true
+    status.textContent = 'Checking Solana…'
+    snapshot = null
+    readout.textContent = ''
+    result.textContent = ''
+    view()
+    try {
+      if (!address(mint)) throw Error('Enter a valid Solana token address.')
+      const api = await chain()
+      const curve = await api.curve(mint)
+      if (!curve) throw Error('No Pump bonding curve was found for this mint.')
+      if (!box.isConnected || n !== request) return
+      readout.innerHTML = entries([
+        ['Fee account', addr(curve.creator)],
+        ['Pool', curve.complete ? addr(curve.pool) : 'Not graduated'],
+        ['Quote', curve.sol === null ? 'Other' : 'SOL'],
+      ])
+      if (curve.sol === null) throw Error('Only SOL pools are supported.')
+      const read = await api.automationRead(mint)
+      if (!box.isConnected || n !== request) return
+      if (read.feeAccount !== curve.creator || !read.sol)
+        throw Error('The creator or quote changed. Check again.')
+      snapshot = read
+      at = Date.now()
+      const scope =
+        read.mode === 'direct'
+          ? 'I understand that this wallet can claim fees across multiple tokens. I will use a dedicated creator wallet.'
+          : 'I have checked the sole recipient of this mint’s fees. I will use a dedicated wallet.'
+      if ($('#scope-label').textContent !== scope) {
+        form.elements.walletWide.checked = false
+        $('#scope-label').textContent = scope
+      }
+      const values = [
+        ['Fee source', read.mode === 'direct' ? 'Wallet-wide' : 'This mint only'],
+        ['Recipient', addr(read.creator)],
+        ['Wallet SOL', units(read.balance)],
+        ['Estimated fees · SOL', units(read.fees)],
+      ]
+      if (read.complete)
+        values.push(
+          ['Token balance', units(read.inventory, read.decimals)],
+          ['LP balance', units(read.lp, read.lpDecimals)],
+        )
+      readout.innerHTML +=
+        entries(values) +
+        '<p class="caption">Only the displayed recipient can sign this plan. Review the full addresses before enabling the runner.</p>'
+      if (read.fees > 0n)
+        readout.innerHTML +=
+          btn('claim-mint', read.mode === 'sole' ? 'Review mint fee claim' : 'Review wallet-wide claim') +
+          '<p class="caption">Manual claim only. It does not launch the runner or add liquidity.</p>'
+      status.textContent = (timer ? 'Watching' : 'Read only') + ' · ' + when(at / 1000)
+      view()
+    } catch (e) {
+      if (box.isConnected && n === request) {
+        status.textContent = e.message
+        stop()
+      }
+    } finally {
+      if (n === request) {
+        busy = false
+        inspect.disabled = false
+      }
+    }
+  }
+  box.oninput = () => {
+    request++
+    stop()
+    form.elements.walletWide.checked = false
+    busy = false
+    inspect.disabled = false
+    snapshot = null
+    readout.textContent = ''
+    result.textContent = ''
+    status.textContent = 'Read only · Monitoring off'
+    view()
+  }
+  form.oninput = () => {
+    result.textContent = ''
+    view()
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    try {
+      const p = getPlan()
+      if (snapshot.complete) amount(p.totalTokens, snapshot.decimals)
+      const next = decision(p, initialState(), snapshot)
+      download('enzymemm-plan', p)
+      result.textContent =
+        'Exported. Execution is off until you enable the runner. ' + describe(next, snapshot)
+    } catch (e) {
+      result.textContent = e.message
+    }
+  }
+  inspect.onclick = load
+  watch.onclick = () => {
+    if (timer) {
+      stop()
+      status.textContent = 'Monitoring stopped. The runner has separate controls.'
+      return
+    }
+    watch.textContent = 'Stop watching'
+    watch.setAttribute('aria-pressed', 'true')
+    timer = refresh = setInterval(() => {
+      if (!document.hidden) load()
+    }, 60000)
+    load()
+  }
+  view()
+  if (box.value) load()
+}
+
 function liquidity() {
   return (
     title(
@@ -1387,7 +1614,7 @@ function liquidity() {
  <button type="submit" class="button primary">${wallet ? 'Review transaction' : 'Connect wallet'}</button><p class="feedback" role="status"></p></form>
  <section><h2>How market making works</h2><p>Your deposit sits in a shared liquidity pool. Buyers send SOL to take tokens out. Sellers put tokens back and take SOL out. PumpSwap updates the exchange rate as those balances change.</p>
  <h2>Understand the risks</h2><p>Trading can leave you with fewer tokens or less SOL than you deposited. A pool position can lose value relative to holding the same assets separately. Fees may not offset those losses.</p>
- <p>Use the same wallet and keep your LP tokens to withdraw. The Pump SDK may unwrap your existing wrapped SOL account into native SOL. Check the final wallet preview.</p>${route('fees', 'Check creator fees')}</section></div>`
+ <p>Use the same wallet and keep your LP tokens to withdraw. The Pump SDK may unwrap your existing wrapped SOL account into native SOL. Check the final wallet preview.</p><h2>Reinvest creator fees</h2><p>Use a dedicated creator wallet and a spending plan to automate deposits after graduation.</p>${route('automation/' + (address(id) ? id : ''), 'Set up automation', 'button')} &nbsp; ${route('fees', 'Check creator fees')}</section></div>`
   )
 }
 function guide() {
@@ -1399,7 +1626,7 @@ function guide() {
  <h2>03 · Collect your fees</h2><p>When trades generate eligible SOL creator fees, claim them from the Creator fees page. A creator vault can be shared by several tokens. The balance excludes rent and does not measure lifetime earnings.</p>
  <h2>04 · Make a market</h2><p>When the bonding curve graduates, add your own tokens and SOL to the canonical PumpSwap pool. Traders interact with the pool without waiting for you to place orders. You sign every change to your position.</p>
  <h2>05 · Keep a reserve</h2><p>Set aside SOL for future expenses. In a quiet market the adaptive budget can reduce the amount suggested for new liquidity. To burn, choose tokens you already hold and verify the mint. Burns cannot be reversed.</p></div><div>
- <h2>Fee budgets</h2><p>Percent of a claim suggested for reserve, liquidity and optional burn spending.</p>${entries(policies.map(([name, ...r]) => [name, r.join(' / ')]))}<p>These are public spending intentions. The creator controls the funds. No automated buybacks, burns or trading bots run on this site.</p>
+ <h2>Fee budgets</h2><p>Percent of a claim suggested for reserve, liquidity and optional burn spending.</p>${entries(policies.map(([name, ...r]) => [name, r.join(' / ')]))}<p>These are public spending intentions. The creator controls the funds. The website never signs for you.</p><h2>Optional liquidity automation</h2><p>Run the open-source executor on your own machine to reinvest a limited share of finalized creator fees. It only claims fees and deposits paired assets. Withdrawals, burns and trading stay outside the runner.</p>${route('automation', 'Review automation rules')}
  <h2>Verify a listing</h2><p>Activity reads Solana transactions referencing ${addr(registry)}. We check the Pump program, creation instruction, creator, mint signers and budget marker. Anyone can reproduce this public format. Listings are not endorsements.</p>
  <h2>Where numbers come from</h2><p>DEX Screener supplies market statistics, GeckoTerminal supplies USD candles and PublicNode serves Solana RPC reads. Data can lag. Pool liquidity is not the creator’s wallet balance. Turnover divides 24-hour trading volume by current liquidity.</p>
  <h2>Wallet safety</h2><p>Review the full token address, account changes and fees in your wallet. Never enter a private key or recovery phrase. Signed storage uploads are public. If confirmation times out, check Activity before retrying.</p>
@@ -1674,6 +1901,7 @@ async function run(action) {
   const label = {
     launch: 'Launch token',
     claim: 'Claim creator fees',
+    'claim-mint': 'Review creator fee distribution',
     burn: 'Burn tokens',
     deposit: 'Add liquidity',
     withdraw: 'Remove liquidity',
@@ -1686,7 +1914,21 @@ async function run(action) {
     const m = await chain()
     if (action === 'launch') draft = await launchAction(w, update)
     else if (action === 'claim') draft = await m.claim(w.address)
-    else {
+    else if (action === 'claim-mint') {
+      const mint = $('#auto-mint').value.trim()
+      if (!address(mint)) throw Error('Check the token address again.')
+      const read = await m.automationRead(mint, w.address)
+      if (!read.fees) throw Error('No fees are available for the selected source.')
+      if (read.wrapped && read.mode === 'direct')
+        throw Error('Review the existing wrapped SOL account before claiming.')
+      draft = await m.automationClaim(read)
+      if (ver !== version || $('#auto-mint').value.trim() !== mint)
+        throw Error('The selection changed. Check again.')
+      draft.mint = mint
+      if (read.mode === 'sole')
+        draft.summary =
+          'Distribute this mint’s eligible SOL fees to its single verified recipient. No liquidity deposit.'
+    } else {
       const f = $('#pool').elements,
         mint = f.mint.value.trim()
       if (!address(mint)) throw Error('Enter a valid mint.')
@@ -1802,6 +2044,7 @@ function render() {
       survival,
       ecosystem,
       metabolism,
+      automation,
     }[page](arg) +
     '</article>'
   sidebar()
@@ -1864,6 +2107,7 @@ function render() {
       allocation()
     }
   }
+  if (page === 'automation') automationEvents()
   if (page === 'activity') personal()
   if (page === 'token') tokenInfo(arg, sig)
   if (page === 'liquidity') {
@@ -1965,8 +2209,9 @@ document.addEventListener('click', async (e) => {
         await w?.disconnect()
         break
       }
+      case 'claim-mint':
       case 'claim':
-        await run('claim')
+        await run(a)
         break
       case 'pool-info': {
         if (!wallet) return picker()
