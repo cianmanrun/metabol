@@ -29,6 +29,14 @@ with sync_playwright() as pw:
  assert '$ENZYMEMM' in p.locator('main').inner_text()
  assert 'SOL / USDC' not in p.locator('body').inner_text()
  assert not any('dexscreener.com/' in u or 'geckoterminal.com/' in u for u in sources)
+ actions=p.locator('.interactive .row a')
+ assert actions.all_inner_texts()==['Launch a token','View market','How it works']
+ assert p.locator('.byline a[href="#/fees"]').inner_text()=='Check creator fees'
+ actions.last.click()
+ p.wait_for_url('**/#/guide')
+ assert p.locator('main h1').inner_text()=='How it works'
+ p.locator('header .brand').click()
+ p.wait_for_selector('#runway-box')
  assert 'Example' in p.locator('.area-head').inner_text()
  assert p.locator('.area-grid svg path').count()==3
  for days in [1,3,14,7]:
