@@ -33,8 +33,8 @@ with sync_playwright() as pw:
  assert actions.all_inner_texts()==['Launch a token','View market','How it works']
  assert p.locator('.byline a[href="#/fees"]').inner_text()=='Check creator fees'
  actions.last.click()
- p.wait_for_url('**/#/guide')
- assert p.locator('main h1').inner_text()=='How it works'
+ p.wait_for_url('**#/guide')
+ p.wait_for_selector('main h1:text-is("How it works")')
  p.locator('header .brand').click()
  p.wait_for_selector('#runway-box')
  assert 'Example' in p.locator('.area-head').inner_text()
