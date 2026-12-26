@@ -8,6 +8,10 @@ An interactive, English-language front end for testing how creator fee allocatio
 
 From this directory run `python -m http.server 8080 --bind 127.0.0.1` and open http://127.0.0.1:8080/. There are no runtime packages, external fonts or build steps. Serve over HTTP because the browser loads ES modules. GitHub Pages serves main at the repository root. Fragment routes work on a subpath.
 
+## Paper interface
+
+The front page pairs a moving microscope plate with an interactive reserve chart. The margin links to source code, navigation, verification, BibTeX, printing and data exports. On small screens the index follows the article. The paper uses Tinos, Arimo and Cousine, served locally.
+
 ## Lab
 
 - **Organism** lets you add fee inputs, advance time without income, inspect points on the chart, zoom or pause the microscope and examine reserve thresholds.

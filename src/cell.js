@@ -3,19 +3,19 @@
 const { sin, cos, PI, sqrt, atan2, abs, min, max, floor } = Math,
   T = PI * 2
 const pigments = [
-  '#102617',
-  '#15371f',
-  '#1c472b',
-  '#245738',
-  '#326e3c',
-  '#488643',
-  '#609f45',
-  '#75bd4f',
-  '#90d955',
-  '#acf76a',
-  '#c7ff82',
-  '#e3ffad',
-  '#f1ffcd',
+  '#fff9e5',
+  '#f9ecc5',
+  '#f8dc99',
+  '#f5ce6f',
+  '#eeb438',
+  '#d59819',
+  '#bf8112',
+  '#986211',
+  '#694413',
+  '#543417',
+  '#3e2a15',
+  '#291e10',
+  '#1c170e',
 ]
 const glyphs = '·.:+*xo%#@✳'
 let atlas
@@ -108,9 +108,13 @@ export function cell(canvas, health = 1, phase = 0) {
   const obs = new IntersectionObserver((e) => (visible = e[0].isIntersecting))
   obs.observe(canvas)
   const resize = () => {
-    const dpr = min(2, devicePixelRatio || 1)
+    const dpr = min(3, Math.max(2, devicePixelRatio || 1))
     canvas.width = Math.round(canvas.clientWidth * dpr)
     canvas.height = Math.round(canvas.clientHeight * dpr)
+    canvas.parentElement.style.setProperty(
+      '--scale',
+      Math.min(canvas.clientWidth / 650, canvas.clientHeight / 480) * 100 + 'px',
+    )
     draw()
   }
   const ro = new ResizeObserver(resize)
@@ -191,8 +195,38 @@ export function cell(canvas, health = 1, phase = 0) {
       })
       line.setAttribute(
         'd',
-        'M' + points[0] + 'L519 78H608M' + points[1] + 'L373 298h108M' + points[2] + 'L125 355H31',
+        'M' + points[0] + 'L510 78H618M' + points[1] + 'L451 336H597M' + points[2] + 'L146 355H10',
       )
+    }
+    // Closed contours use exactly the same membrane as the particle field.
+    for (const f of [1.011, 0.988, 0.93, 0.906]) {
+      c.beginPath()
+      for (let j = 0; j <= 380; j++) {
+        const a = (T * j) / 380,
+          r = ring(a, t) * f
+        c.lineTo(202 * cos(a) * r, 160 * sin(a) * r)
+      }
+      if (f === 1.011) {
+        c.fillStyle = '#fff1bf'
+        c.fill()
+      }
+      if (f === 0.93) {
+        c.fillStyle = '#fffaec'
+        c.fill()
+      }
+      c.lineWidth = f === 1.011 ? 1.6 : 0.9
+      c.strokeStyle = f > 1 ? '#37290f' : '#c39122'
+      c.stroke()
+    }
+    for (const [j, [x, y, z]] of clouds.entries()) {
+      if (j >= 4 + health * 8) break
+      c.beginPath()
+      c.arc(x, y, 44 * z, 0, T)
+      c.fillStyle = j === 0 ? '#ecb339' : '#f7da8d'
+      c.fill()
+      c.strokeStyle = '#6a4a18'
+      c.lineWidth = 1.7
+      c.stroke()
     }
     // Cilia anchored on the same moving edge as the cytoplasm
     for (let j = 0; j < 190; j++) {

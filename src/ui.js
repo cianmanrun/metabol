@@ -45,7 +45,7 @@ export function glyph(i, size = 42) {
     '0001000/0101010/0111110/1011101/0111110/0101010/0001000',
     '0001100/0011110/0111111/1101011/0111110/0011100/0110110',
   ]
-  const colors = ['#b5f879', '#ffc78c', '#e2b3ff', '#74dacf', '#9abab1', '#f49f8f', '#9caefd', '#d7dc6b']
+  const colors = ['#946117', '#b04d22', '#87465d', '#205e6a', '#425741', '#78382b', '#465380', '#726720']
   return `<svg width="${size}" height="${size}" viewBox="0 0 7 7" aria-hidden="true" fill="${colors[i % 8]}" shape-rendering="crispEdges">${art[
     i % 8
   ]

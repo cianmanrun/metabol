@@ -14,8 +14,8 @@ import {
   initialState,
   split,
 } from './model.js'
-import { icon, git, esc, fmt, duration, glyph } from './ui.js'
-import { cell } from './cell.js'
+import { icon, git, esc, fmt, duration, glyph } from './ui.js?paper1'
+import { cell } from './cell.js?paper1'
 const $ = (sel) => document.querySelector(sel),
   all = (sel) => [...document.querySelectorAll(sel)]
 const main = $('main'),
@@ -23,7 +23,7 @@ const main = $('main'),
   key = 'metabol:lab:1',
   repo = 'https://github.com/cianmanrun/metabol'
 const nav = ['Organism', 'Metabolism', 'Species', 'Ecosystem', 'Survival', 'Research']
-const logo = '<a class="brand" href="#/"><img width="31" height="31" src="./mark.svg" alt="">Metabol</a>'
+const logo = '<a class="brand" href="#/"><img src="./mark.svg" alt="" width="21" height="21">metabol</a>'
 let state,
   anim,
   s,
@@ -87,16 +87,67 @@ const avatar = (x, n = 30) =>
 const label = (x) =>
   `<a class="ident" href="#/organism/${x.id}">${avatar(x)}<span>${esc(x.name)}<small>${esc(x.symbol)}</small></span></a>`
 const status = (x) => `<span class="stage s${stage(x)}"><i></i>${bands[stage(x)].label}</span>`
+const referenceNumber = () => 'MB–' + String(state.colony.indexOf(s) + 1).padStart(3, '0')
+const organismLink = () => (s.id === 'metabol' ? '#/' : '#/organism/' + s.id)
+const citation = () =>
+  `Metabol. A Token with a Metabolism. Experiment ${referenceNumber()}, hour ${s.hour}. Version 1. https://cianmanrun.github.io/metabol/`
 function shell() {
+  const current = page === 'organism' ? 'Token physiology' : page[0].toUpperCase() + page.slice(1)
   $('header').innerHTML =
-    `<div class="wrap bar">${logo}<nav aria-label="Main">${nav.map((x, i) => `<a href="#/${i ? x.toLowerCase() : ''}" ${x.toLowerCase() === page ? 'aria-current="page"' : ''}>${x}</a>`).join('')}</nav><div class="actions"><span class="ca" title="Official token has not launched">CA: TBA</span><a target="_blank" rel="noreferrer" aria-label="GitHub repository" href="${repo}">${git}</a><a class="button primary launch" href="#/launch">${icon('plus', 16)} Launch</a>${ico('menu', 'Menu', 'menu')}</div></div>`
+    `<div class="bar">${logo}<div class="context"><span>/</span><a href="#/research">Computational Finance</a> &gt; ${current}</div>
+ <nav aria-label="Main">${[...nav, 'Launch'].map((x, i) => `<a href="${i ? '#/' + x.toLowerCase() : organismLink()}" ${x.toLowerCase() === page ? 'aria-current="page"' : ''}>${x.toLowerCase()}</a>`).join('<span>/</span>')}<span>/</span><a target="_blank" rel="noreferrer" aria-label="GitHub repository" href="${repo}">${git}</a></nav>
+ ${ico('menu', 'Menu', 'menu')}</div>`
   $('footer').innerHTML =
-    `<div class="wrap"><div>${logo}<span>A token physiology experiment.</span></div><div>${sim}<a href="#/research">Methods</a><a href="${repo}" target="_blank" rel="noreferrer">GitHub ${icon('arrow', 13)}</a></div></div>`
+    `<div>Metabol · Interactive research edition &nbsp; / &nbsp; <a href="#/research">Methods</a> &nbsp; / &nbsp; <a href="${repo}" target="_blank" rel="noreferrer">GitHub</a></div><span>Local simulation · No transactions are submitted.</span>`
+  margin()
 }
+function margin() {
+  const idx = state.colony.indexOf(s),
+    near = (dx) => state.colony[(idx + dx + state.colony.length) % state.colony.length]
+  const t = totals(s)
+  $('#margin').innerHTML = `
+ <section><h3>Access experiment</h3>
+ <a href="${organismLink()}">View organism</a><a href="#/research">Research &amp; methods</a><a href="${repo}/blob/main/src/model.js" target="_blank" rel="noreferrer">Model source</a>
+ <a href="#/launch">Launch a specimen</a></section>
+ <section><h3>Current reading <small>${referenceNumber()}</small></h3>
+ <div class="reading">${duration(runway(s))}</div><div class="muted">Estimated runway without new fees</div>
+ ${entries([
+   ['Organism', esc(s.name)],
+   ['Strategy', types[s.type].name],
+   ['Clock', 'Hour ' + s.hour],
+   ['Life stage', status(s)],
+ ])}
+ ${['organism', 'metabolism', 'launch'].includes(page) ? '' : '<div class="row">' + btn('side-feed', 'Feed organism', 'primary') + btn('side-advance', 'Run drought') + '</div>'}</section>
+ <section><h3>Reserve levels</h3>${levels()}<div class="muted">Thresholds use baseline operating hours.</div></section>
+ <section><h3>Next fee allocation</h3>${allocation(split(s))}</section>
+ <section><h3>Appendices</h3>
+ <a href="#/metabolism">I. &nbsp;Energy ledger</a><a href="#/species">II. &nbsp;Species directory</a><a href="#/ecosystem">III. &nbsp;Population statistics</a><a href="#/survival">IV. &nbsp;Survival rankings</a><a href="#/research">V. &nbsp;Comparative experiments</a></section>
+ <section><h3>Browse specimens</h3>
+ <div class="browse"><a href="#/organism/${near(-1).id}">&lt; previous</a> &nbsp;|&nbsp; <a href="#/organism/${near(1).id}">next &gt;</a><span>${idx + 1} of ${state.colony.length}</span></div></section>
+ <section><h3>Verification &amp; files</h3>
+ ${btn('side-verify', 'Verify ledger', 'aslink')}${btn('side-print', 'Print / save as PDF', 'aslink')}${btn('side-export', 'Download experiment (JSON)', 'aslink')}${btn('side-csv', 'Download events (CSV)', 'aslink')}${btn('side-cite', 'Cite this experiment', 'aslink')}</section>
+ <section><h3>Record totals</h3>${entries([
+   ['Fee inputs', fmt(t.input) + ' SOL'],
+   ['Operating costs', fmt(t.spend) + ' SOL'],
+   ['Liquidity budget', fmt(t.liquidity) + ' SOL'],
+   ['Burn budget', fmt(t.burn) + ' SOL'],
+   ['Events', s.events.length],
+ ])}</section>
+ <section><h3>Contract address</h3>${s.mint ? `<a class="mint" href="https://solscan.io/token/${s.mint}" target="_blank" rel="noreferrer">${esc(s.mint)}</a>` : '<span class="muted">CA: TBA</span>'}</section>`
+}
+function levels() {
+  return `<div class="rungs">${bands.map((b, i) => `<button data-act="band:${i}" class="${i === stage(s) ? 'now' : ''} ${i >= stage(s) ? 'lit' : ''}"><i></i><span>${b.label}</span><small>${['120h +', '72–120h', '24–72h', '0–24h', '0h'][i]}</small></button>`).join('')}</div><div class="coverage">Reserve health <b>${Math.min(100, Math.floor((s.balance / (s.rate * 120)) * 100))}%</b></div>`
+}
+function paperTop() {
+  if (['launch', 'species', 'ecosystem', 'survival'].includes(page))
+    return `<div class="record">[Metabol Lab &nbsp;·&nbsp; ${sim}]</div>`
+  return `<div class="record">[${referenceNumber()} &nbsp;·&nbsp; ${s.id.startsWith('lab-') ? 'Personal specimen' : 'Reference specimen'} &nbsp;·&nbsp; ${sim}]</div>`
+}
+
 const section = (title, right = '', note = '') =>
   `<div class="section"><div><h2>${title}</h2>${note ? `<p>${note}</p>` : ''}</div>${right}</div>`
 const title = (t, desc, tools = '') =>
-  `<div class="title"><div><div class="kicker"><span class="lamp"></span> METABOL LAB <b>/</b> ${sim}</div><h1>${t}</h1><p>${desc}</p></div>${tools}</div>`
+  `<div class="title"><div>${paperTop()}<h1>${t}</h1><p>${desc}</p></div>${tools}</div>`
 function stat(name, val, ic, note = '') {
   return `<div class="stat"><div>${icon(ic, 16)} ${name}</div><strong>${val}</strong>${note ? `<small>${note}</small>` : ''}</div>`
 }
@@ -108,41 +159,49 @@ const plate =
 <svg class="labels" viewBox="0 0 650 480" aria-hidden="true">
 <path d="M455 142L519 78H608M318 240l55 58h108M203 273l-78 82H31"/>
 <g><circle cx="455" cy="142" r="4"/><circle cx="318" cy="240" r="4"/><circle cx="203" cy="273" r="4"/></g>
-<text x="521" y="68">Membrane</text><text x="395" y="288">Nucleus</text><text x="31" y="345">Energy store</text></svg>
+<text x="509" y="68">Membrane</text><text x="508" y="327">Nucleus</text><text x="10" y="345">Energy store</text></svg>
 <div class="optics">${ico('pause', 'Pause motion', 'pause')}<span></span>${ico('out', 'Zoom out', 'minus')}<output>1×</output>${ico('in', 'Zoom in', 'plus')}<span></span>${ico('expand', 'Expand view', 'expand')}</div>
 <div class="scale">100 px</div></div>`
 function home() {
   const first = s.id === 'metabol'
-  return `<div class="hero"><div class="wrap heroIn"><div class="intro">
- <div class="kicker"><span class="lamp"></span> SPECIMEN ${String(state.colony.indexOf(s) + 1).padStart(3, '0')} <b>/</b> ${sim}</div>
- <h1>${first ? 'A token with a<br><span>metabolism.</span>' : esc(s.name) + '<br><span>' + esc(s.symbol) + '</span>'}</h1>
- <p>${first ? 'It feeds on trading fees, stores energy, and hibernates when the market goes quiet.' : esc(types[s.type].name) + ' strategy. ' + types[s.type].text} <br><strong>How long can it survive?</strong></p>
- <div class="row">${btn('feed', icon('feed', 18) + ' Feed organism', 'primary')}${btn('how', icon('docs', 17) + ' How it works')}</div>
- </div>${plate()}</div></div><div class="strip">${metric()}</div>
- <div class="wrap body">${s.id.startsWith('lab-') ? `<section class="profile"><div>${label(s)}<p>${esc(s.description || types[s.type].text)}</p>${['website', 'social'].map((k) => ((s[k] || '').startsWith('https://') ? '<a class="textlink" target="_blank" rel="noopener noreferrer" href="' + esc(s[k]) + '">' + (k === 'social' ? 'X profile' : 'Website') + ' ↗</a>' : '')).join(' ')}</div><div class="row">${s.mint ? btn('public', 'Market data') : ''}${btn('export', 'Export JSON')} ${link('research', 'Compare strategies')}</div></section>` : ''}${chartBlock()}
- ${section('Recent activity', link('metabolism', 'All events'))}<div class="events">${ledger(
+  return `<article class="paper">
+ ${paperTop()}
+ <div class="intro">
+ <div class="seal">${avatar(s, 78)}</div>
+ <div><h1>${first ? 'Metabol: A Token with a Metabolism' : esc(s.name) + ' (' + esc(s.symbol) + '): Specimen Record'}</h1>
+ <div class="byline"><a href="#/species">${esc(s.name)}</a> (organism), <a href="#/research">${types[s.type].name}</a> (survival strategy), <a href="#/ecosystem">Metabol Lab</a></div>
+ <p class="question">If trading stopped today, how long could this token survive?</p></div></div>
+ ${s.id.startsWith('lab-') ? `<section class="profile"><p>${esc(s.description || types[s.type].text)}</p>${['website', 'social'].map((k) => ((s[k] || '').startsWith('https://') ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(s[k]) + '">' + (k === 'social' ? 'X profile' : 'Website') + '</a>' : '')).join(' ')} ${s.mint ? btn('public', 'Market data') : ''} ${btn('export', 'Export JSON', 'aslink')}</section>` : ''}
+ <p class="abstract"><b>Abstract.</b> I feed on trading fees. When the market is busy, I store some of that income in a reserve and set aside the rest for liquidity and token burns. When trading slows, I spend less. Below 24 hours of baseline coverage, I enter hibernation. This experiment asks how long my reserve can sustain me without another trade. Feed me a simulated fee, or run a drought and watch my metabolism change. Every step can be replayed from the ledger.</p>
+ <div class="metadata"><div><b>Subjects:</b> <a href="#/metabolism">Token economics</a>, <a href="#/survival">Survival analysis</a>, <a href="#/research">Adaptive systems</a></div><div><b>Model:</b> ${types[s.type].name} · ${fmt(s.rate, 6)} SOL/h baseline · <a href="#/research">Model parameters</a></div></div>
+ <div class="strip">${metric()}</div>
+ <div class="experiment"><section class="specimen"><div class="section"><h2>Organism</h2><span class="muted">${referenceNumber()} · in silico</span></div>
+ ${plate()}<p class="caption"><i>Fig. 1.</i> Cell size and motion reflect the available reserve. Move the pointer or zoom in.</p></section>
+ ${chartBlock()}</div>
+ <div class="interactive"><b>Experiment controls</b><div class="row">${btn('feed', 'Feed organism', 'primary')}${btn('advance', 'Run drought')}${btn('how', 'How it works', 'aslink')}</div><span class="muted">Simulated SOL · no wallet required</span></div>
+ <div class="lower"><div>${section('Recent activity', link('metabolism', 'All events'))}<div class="events">${ledger(
    s.events
      .map((e, i) => i)
      .reverse()
      .slice(0, 5),
- )}</div>
- ${section('Inside the organism', link('research', 'Read the research'))}${anatomy()}
- <div class="cta"><h2>Grow your own specimen.</h2>${link('launch', 'Launch in the lab', 'button primary')}</div></div>`
+ )}</div></div>
+ <div>${section('Inside the organism', link('research', 'Methods'))}${anatomy()}</div></div>
+ <div class="cta"><b>Further experiments</b> ${link('launch', 'Launch a specimen')} ${link('research', 'Compare four strategies')} ${btn('cite', 'Cite this experiment', 'aslink')}</div></article>`
 }
 function chartBlock() {
   return `<section class="chartgrid"><div class="plot"><div class="section"><h2>Metabolic activity</h2><div class="tabs">${[
-    [24, '24H'],
-    [72, '3D'],
-    [168, '7D'],
-    [0, 'ALL'],
+    [24, '24h'],
+    [72, '3d'],
+    [168, '7d'],
+    [0, 'All'],
   ]
     .map(([h, n]) => `<button data-act="range:${h}" aria-pressed="${period === h}">${n}</button>`)
     .join('')}</div></div>
- <div class="legend"><span><i></i>Energy reserve</span><span><i></i>Fee intake</span><span>Simulated hours · SOL</span></div>
- <div class="chart"><svg tabindex="0" role="img" aria-label="Reserve history. Arrow keys inspect samples, Enter opens the event."></svg><output hidden></output></div>
- <div class="chartline"><span>Hour ${s.hour} · ${types[s.type].name} strategy</span>${btn('advance', 'Run drought ' + icon('next', 15), 'quiet')}</div></div>
- <div class="ladder"><h2>Reserve levels</h2><p>Hours covered at baseline cost</p><div class="rungs">${bands.map((b, i) => `<button data-act="band:${i}" class="${i === stage(s) ? 'now' : ''} ${i >= stage(s) ? 'lit' : ''}"><i></i><span>${b.label}</span><small>${['120h +', '72–120h', '24–72h', '0–24h', '0h'][i]}</small></button>`).join('')}</div><div class="coverage">Reserve health <b>${Math.min(100, Math.floor((s.balance / (s.rate * 120)) * 100))}%</b></div></div></section>`
+ <div class="chartbody"><div class="legend"><span><i></i>Energy reserve</span><span><i></i>Fee intake</span><span>Hour ${s.hour} · SOL</span></div>
+ <div class="chart"><svg tabindex="0" role="img" aria-label="Reserve history. Arrow keys inspect samples, Enter opens the event."></svg><output hidden></output></div></div>
+ <p class="caption"><i>${page === 'organism' ? 'Fig. 2.' : 'Fig. 1.'}</i> Energy reserve over simulated hours. Select a point to view its record.</p></div></section>`
 }
+
 function drawChart() {
   const svg = $('.chart svg')
   if (!svg) return
@@ -167,7 +226,7 @@ function drawChart() {
   let grid = ''
   for (let i = 0; i < 5; i++) {
     const v = lo + ((hi - lo) * i) / 4
-    grid += `<path d="M6 ${y(v)}H${w - 57}" stroke="#262f28" stroke-dasharray="3 4"/><text x="${w - 2}" y="${y(v) + 4}" text-anchor="end">${format(v)}</text>`
+    grid += `<path d="M6 ${y(v)}H${w - 57}" stroke="#d7d1c2" stroke-dasharray="2 3"/><text x="${w - 2}" y="${y(v) + 4}" text-anchor="end">${format(v)}</text>`
   }
   const parts = Math.min(data.length - 1, w > 550 ? 6 : 3)
   for (let i = 0; i <= parts; i++) {
@@ -175,9 +234,9 @@ function drawChart() {
     grid += `<text x="${x(n)}" text-anchor="${i ? 'middle' : 'start'}" y="${h - 5}">H${data[n].hour}</text>`
   }
   const last = vs.length - 1
-  svg.innerHTML = `<defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#b6fc70" stop-opacity=".19"/><stop offset="1" stop-color="#b6fc70" stop-opacity="0"/></linearGradient></defs>${grid}<polygon points="6,${h - 30} ${line} ${x(last)},${h - 30}" fill="url(#wash)"/><polyline points="${line}" fill="none" stroke="#aff975" stroke-width="2" stroke-linejoin="round"/>
- ${data.map((v, i) => (v.input ? `<rect x="${x(i) - 2.6}" y="${y(vs[i]) - 2.6}" width="5" height="5" fill="#fac38d"/>` : '')).join('')}
- <circle cx="${x(last)}" cy="${y(vs[last])}" r="4" fill="#bdff79"/><path id="cursor" stroke="#b8bcaf" stroke-dasharray="4 3"/>`
+  svg.innerHTML = `<defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#efaf21" stop-opacity=".19"/><stop offset="1" stop-color="#efaf21" stop-opacity="0"/></linearGradient></defs>${grid}<polygon points="6,${h - 30} ${line} ${x(last)},${h - 30}" fill="url(#wash)"/><polyline points="${line}" fill="none" stroke="#362a1b" stroke-width="1.45" stroke-linejoin="round"/>
+ ${data.map((v, i) => (v.input ? `<rect x="${x(i) - 2.6}" y="${y(vs[i]) - 2.6}" width="5" height="5" fill="#d99200"/>` : '')).join('')}
+ <circle cx="${x(last)}" cy="${y(vs[last])}" r="4" fill="#a56900"/><path id="cursor" stroke="#9e8142" stroke-dasharray="4 3"/>`
   const tip = $('.chart output')
   let index = last
   function at(i) {
@@ -222,10 +281,10 @@ function anatomy() {
 }
 function ledger(ids) {
   return ids.length
-    ? `<div class="ledger">${ids
+    ? `<div class="ledger"><div class="tablehead"><span>Hour</span><span>Event</span><span>Stage</span><span>Change (SOL)</span></div>${ids
         .map((i) => {
           const e = s.events[i]
-          return `<button data-act="receipt:${i}"><span class="dim">H${String(e.hour).padStart(3, '0')}</span><span class="eventname ${e.input ? 'green' : ''}">${icon(e.input ? 'plus' : 'heart')}${e.input ? 'Fee intake' : e.spend ? 'Operating cost' : 'Dormant'}</span><span class="small">${bands[stage(s, e.after)].label}</span><span>${e.after > e.before ? '+' : ''}${fmt(e.after - e.before, 6)} SOL</span>${icon('next', 15)}</button>`
+          return `<button data-act="receipt:${i}"><span class="dim">H${String(e.hour).padStart(3, '0')}</span><span class="eventname ${e.input ? 'green' : ''}">${icon(e.input ? 'plus' : 'heart')}${e.input ? 'Fee intake' : e.spend ? 'Operating cost' : 'Dormant'}</span><span class="small">${bands[stage(s, e.after)].label}</span><span>${e.after > e.before ? '+' : ''}${fmt(e.after - e.before, 6)}</span>${icon('next', 15)}</button>`
         })
         .join('')}</div>`
     : '<p class="empty">No events in this view. Feed the organism or advance the clock.</p>'
@@ -733,6 +792,7 @@ function actionModal(feed) {
       if (feed) anim.feed()
       $('#organism').setAttribute('aria-label', 'Procedural cell, ' + bands[stage(s)].label + ' stage')
       $('.strip').innerHTML = metric()
+      margin()
       $('.events').innerHTML = ledger(
         s.events
           .map((_, i) => i)
@@ -759,8 +819,39 @@ document.addEventListener('click', (e) => {
     if (e.target.closest('header a') && $('header.open')) $('[data-act="menu"]').click()
     return
   }
-  const [a, v] = el.dataset.act.split(':')
+  const [a, v] = el.dataset.act.replace(/^side-/, '').split(':')
   switch (a) {
+    case 'print':
+      window.print()
+      break
+    case 'cite':
+      modal(
+        'Cite this experiment',
+        '<p>' +
+          esc(citation()) +
+          '</p><p>Include the exported input record to reproduce this run on another device.</p>' +
+          btn('bib', 'Export BibTeX') +
+          ' ' +
+          btn('export', 'Export record'),
+      )
+      break
+    case 'bib': {
+      const data =
+        '@misc{metabol' +
+        referenceNumber().replace('–', '') +
+        ',\n  title = {Metabol: A Token with a Metabolism},\n  author = {{Metabol Lab}},\n  howpublished = {Interactive model},\n  url = {https://cianmanrun.github.io/metabol/},\n  note = {Specimen ' +
+        referenceNumber() +
+        ', lab hour ' +
+        s.hour +
+        '}\n}\n'
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/x-bibtex' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'metabol.bib'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      break
+    }
     case 'menu': {
       const open = $('header').classList.toggle('open')
       el.setAttribute('aria-expanded', open)
