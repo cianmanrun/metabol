@@ -1,0 +1,96 @@
+"""Install Playwright and Chrome. Serve site on 18539 or pass URL."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import sys, json, tempfile
+base=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:18539/'
+errors=[]
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as d:
+ b=pw.chromium.launch(channel='chrome',args=['--disable-background-networking'])
+ p=b.new_page()
+ p.set_default_timeout(5500)
+ p.on('pageerror',lambda exc:errors.append(str(exc)))
+ p.on('response',lambda r:errors.append(str(r.status)+' '+r.url) if r.url.startswith(base) and r.status>=400 else None)
+ p.goto(base,timeout=30000)
+ def go(path):
+  p.goto(base+'#/'+path)
+  p.wait_for_timeout(145)
+ def click(action):
+  p.locator('[data-act="'+action+'"]').first.click()
+ def submit(sel):p.locator(sel+' [type=submit]').click()
+ def assertText(sel,word):assert word in p.locator(sel).first.inner_text(),(sel,p.locator(sel).first.inner_text())
+ p.wait_for_selector('#organism')
+ p.evaluate('document.fonts.ready')
+ assert p.locator('#organism').evaluate('c=>c.width>0')
+ click('pause');click('in');click('out');click('expand')
+ p.keyboard.press('Escape')
+ assert not p.locator('body.expanded').count()
+ click('pause');click('how');click('close')
+ click('range:24');click('range:0')
+ p.locator('.chart svg').focus();p.keyboard.press('ArrowLeft');p.keyboard.press('Enter')
+ assertText('dialog','Event #')
+ click('verify');assertText('dialog','Ledger verified');click('close')
+ click('advance');p.fill('#amount','360');submit('#change')
+ assertText('.strip','Depleted')
+ click('feed');click('quick:1');submit('#change')
+ assertText('.strip','Hibernation')
+ click('feed');p.fill('#amount','50');submit('#change')
+ assertText('.strip','Growth')
+ print('Microscope, receipts, drought, depletion, revival OK',flush=True)
+ go('launch')
+ p.fill('[name=name]','Microbe')
+ p.fill('[name=symbol]','MICRO')
+ p.locator('[name=strategy]').nth(1).check()
+ p.locator('#file').set_input_files({'name':'art.png','mimeType':'image/png','buffer':p.screenshot()})
+ p.wait_for_selector('#preview img')
+ p.locator('details summary').first.click()
+ p.fill('textarea','Calibration specimen')
+ p.fill('[name=website]','https://example.com/')
+ submit('#create')
+ click('create')
+ p.wait_for_url('**/organism/lab-*')
+ assertText('h1','Microbe');assertText('.profile','Calibration specimen')
+ p.reload();p.wait_for_selector('.profile')
+ assertText('h1','Microbe')
+ click('feed');submit('#change')
+ go('metabolism')
+ assertText('.title','Metabolism')
+ p.select_option('#specimen','metabol')
+ click('next');click('prev')
+ for op in ['in','out','change','all']:p.select_option('#filter',op)
+ with p.expect_download() as csv:click('csv')
+ assert 'fee_lamports' in csv.value.path().read_text()
+ click('verify');assertText('dialog','Ledger verified')
+ with p.expect_download() as f:click('export')
+ click('close')
+ go('species');p.fill('#search','MICRO')
+ assert p.locator('article').count()==1
+ p.select_option('#scope','lab');p.select_option('#order','life');p.select_option('#type','1')
+ p.locator('article .textlink').first.click()
+ p.wait_for_url('**/organism/lab-*')
+ go('ecosystem')
+ assert p.locator('.habitat a').count()==9
+ go('survival')
+ p.select_option('#rank','reserve')
+ assert p.locator('tbody tr').count()==9
+ with p.expect_download() as r:click('rankcsv')
+ go('research')
+ p.locator('#compare').focus();p.keyboard.press('End')
+ assertText('#hours','720h')
+ click('reset');click('confirmreset')
+ p.locator('#importer').set_input_files(f.value.path())
+ p.wait_for_url('**/organism/lab-*')
+ print('Create, artwork, data persistence, export, filters, comparison, reset and import OK',flush=True)
+ for w in [320,390,768,1024,1440]:
+  p.set_viewport_size({'width':w,'height':866})
+  for path in ['', 'launch','metabolism','species','ecosystem','survival','research']:
+   go(path)
+   assert p.locator('main h1').count()==1
+   diff=p.evaluate('document.documentElement.scrollWidth-innerWidth')
+   if diff>1:errors.append(f'{w} {path} overflow {diff}')
+   if w==390 and not path:
+    click('menu');p.locator('nav a').nth(1).click();p.wait_for_selector('#log')
+  print('Pages',w,'OK',flush=True)
+ print('Errors',errors)
+ assert not errors
+ b.close()
+
