@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 await build({
   entryPoints: ['src/app.js'],
   outdir: 'public',
-  entryNames: 'metabol',
+  entryNames: 'enzymemm',
   bundle: true,
   splitting: true,
   format: 'esm',

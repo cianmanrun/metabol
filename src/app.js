@@ -101,7 +101,7 @@ function download(name, data) {
 function header() {
   $('header').classList.remove('open')
   $('header').innerHTML =
-    `<div class="bar"><a class="brand" href="#/"><img src="metabol.png" width="21" height="21" alt="">metabol</a><nav aria-label="Main">${Object.entries(
+    `<div class="bar"><a class="brand" href="#/"><img src="enzymemm.png" width="21" height="21" alt="">EnzymeMM</a><nav aria-label="Main">${Object.entries(
       nav,
     )
       .map(
@@ -113,14 +113,14 @@ function header() {
       )}</nav><div class="actions"><div id="ca"></div><div id="social"></div>${btn('wallet', wallet ? short(wallet.address) : 'Connect wallet', 'primary')}${ico('menu', 'Menu', 'menu')}</div></div>`
   settingsView()
   $('footer').innerHTML =
-    `<div>Metabol · Solana mainnet &nbsp; / &nbsp; ${route('guide', 'How it works')} &nbsp; / &nbsp; ${out(git, 'GitHub')}</div><span>Wallet approval required for every transaction.</span>`
+    `<div>EnzymeMM · Solana mainnet &nbsp; / &nbsp; ${route('guide', 'How it works')} &nbsp; / &nbsp; ${out(git, 'GitHub')}</div><span>Wallet approval required for every transaction.</span>`
 }
 function settingsView() {
   $('#ca').innerHTML = official
     ? `<button type="button" data-act="copy" title="${official}">CA &nbsp;${short(official)} ${icon('copy', 12)}</button>`
     : 'CA &nbsp; TBA'
   $('#social').innerHTML = handle
-    ? `<a href="https://x.com/${handle}" rel="noreferrer" target="_blank" aria-label="Metabol on X">${xlogo}</a>`
+    ? `<a href="https://x.com/${handle}" rel="noreferrer" target="_blank" aria-label="EnzymeMM on X">${xlogo}</a>`
     : `<span title="X account not linked yet" aria-label="X account not linked yet">${xlogo}</span>`
   if ($('#contract'))
     $('#contract').innerHTML = official
@@ -175,7 +175,7 @@ function sidebar() {
  <section><h3>Browse tokens</h3><div id="browse"></div></section>
  <section><h3>Verification &amp; files</h3>${btn('verify-jump', 'Verify a launch', 'aslink')}${btn('print', 'Print / save as PDF', 'aslink')}${btn('report-json', 'Download report (JSON)', 'aslink')}${btn('report-csv', 'Download launches (CSV)', 'aslink')}${btn('cite', 'Cite this report', 'aslink')}${btn('experiments', 'Open private study', 'aslink')}${out('https://solscan.io/account/' + registry, 'Public launch index')}${out(git, 'Source code on GitHub')}</section>
  <section><h3>Record totals</h3><div id="record-counts"></div></section>
- <section><h3>Official token</h3><div id="contract"></div></section>
+ <section><h3>Official token <small>$ENZYMEMM</small></h3><div id="contract"></div></section>
  <section><h3>Wallet</h3><div id="funds">${wallet ? addr(wallet.address) : 'Connect to view your SOL and creator fees.'}</div>${btn('wallet', wallet ? 'Manage wallet' : 'Connect wallet', 'aslink')}</section>`
   settingsView()
   updateBudget()
@@ -247,14 +247,14 @@ function reportRows() {
 }
 function cite() {
   const text =
-    '@misc{metabol,\n  title = {Metabol: Market making with creator fees},\n  author = {{Metabol}},\n  url = {https://cianmanrun.github.io/metabol/},\n  note = {Accessed ' +
+    '@misc{enzymemm,\n  title = {EnzymeMM: Market making with creator fees},\n  author = {{EnzymeMM}},\n  url = {https://cianmanrun.github.io/metabol/},\n  note = {Accessed ' +
     new Date().toISOString().slice(0, 10) +
     ' UTC}\n}'
   show(
     'Cite this report',
-    '<p>Metabol. Market making with creator fees. Solana launch index.</p><code style="white-space:pre-wrap">' +
+    '<p>EnzymeMM. Market making with creator fees. Solana launch index.</p><code style="white-space:pre-wrap">' +
       esc(text) +
-      '</code><p><a download="metabol.bib" href="data:text/plain;charset=utf-8,' +
+      '</code><p><a download="enzymemm.bib" href="data:text/plain;charset=utf-8,' +
       encodeURIComponent(text) +
       '">Download BibTeX</a></p>',
   )
@@ -286,7 +286,7 @@ function ecosystem() {
   return (
     title(
       'Ecosystem',
-      'See which fee plans creators chose and how trading liquidity is distributed across Metabol launches.',
+      'See which fee plans creators chose and how trading liquidity is distributed across EnzymeMM launches.',
       route('survival', 'View rankings', 'button'),
     ) +
     `<p class="record" id="index-label"></p><div class="stats" id="index-stats"></div><div class="split cohort"><section><div class="section"><h2>Liquidity distribution</h2></div><div id="habitat"></div><p class="caption"><i>Fig. 1.</i> Each circle opens one launch. Size scales with the square root of its leading pool’s USD liquidity. Unpriced tokens are listed separately.</p></section><section><div class="section"><h2>Plans in use</h2></div><div id="mix"></div><h2>Market coverage</h2><div id="depth"></div></section></div>
@@ -630,7 +630,7 @@ async function loadLedger(more = false) {
 }
 
 const title = (t, desc, act = '') =>
-  `<div class="title"><div><div class="record">Metabol &nbsp; / &nbsp; Solana mainnet</div><h1>${t}</h1><p>${desc}</p></div>${act}</div>`
+  `<div class="title"><div><div class="record">EnzymeMM &nbsp; / &nbsp; Solana mainnet</div><h1>${t}</h1><p>${desc}</p></div>${act}</div>`
 const plate =
   () => `<div class="plate"><canvas id="organism" aria-label="Illustration of market activity"></canvas>
 <svg class="labels" viewBox="0 0 650 480" aria-hidden="true">
@@ -665,9 +665,9 @@ let chosen = 3,
   indexRead,
   focusMode = 'budget'
 function home() {
-  return `<div class="record">Metabol &nbsp; / &nbsp; Market making on Solana</div>
- <div class="intro"><div class="seal"><img src="metabol.png" alt="" width="78" height="78"></div><div><h1>Metabol: Market making with creator fees</h1><div class="byline">${route('market', 'Token market')} &nbsp; / &nbsp; ${route('analytics', 'Launch analytics')} &nbsp; / &nbsp; ${route('guide', 'How it works')}</div><p class="question">How long can a token keep its market liquid after trading slows down?</p></div></div>
- <p class="abstract"><b>The idea.</b> Trades generate creator fees. You can use some of that SOL to deepen your token’s market on PumpSwap and save the rest for quieter days. We call that balance a token’s metabolism. When reserves fall below three days of costs, Metabol’s adaptive plan raises the suggested reserve share from 55% to 85%.</p>
+  return `<div class="record">$ENZYMEMM &nbsp; / &nbsp; Market making on Solana</div>
+ <div class="intro"><div class="seal"><img src="enzymemm.png" alt="" width="78" height="78"></div><div><h1>EnzymeMM: Market making with creator fees</h1><div class="byline">${route('market', 'Token market')} &nbsp; / &nbsp; ${route('analytics', 'Launch analytics')} &nbsp; / &nbsp; ${route('guide', 'How it works')}</div><p class="question">How long can a token keep its market liquid after trading slows down?</p></div></div>
+ <p class="abstract"><b>The idea.</b> Trades generate creator fees. You can use some of that SOL to deepen your token’s market on PumpSwap and save the rest for quieter days. We call that balance a token’s metabolism. When reserves fall below three days of costs, EnzymeMM’s adaptive plan raises the suggested reserve share from 55% to 85%.</p>
  <div class="interactive"><div class="row">${route('launch', 'Launch a token', 'button primary')}${route('market', 'View market', 'button')}${route('fees', 'Check creator fees')}</div><span class="muted">You approve each transaction.</span></div>
  <div id="home-data"></div>
  <div class="split home-budget"><section id="plan-panel"></section>${reserveTool()}</div>
@@ -682,7 +682,7 @@ function home() {
  <p class="caption"><i>Control.</i> The launch records your chosen plan. Claims, deposits, withdrawals and burns each require your approval.</p>
  <div class="row">${route('liquidity', 'Manage liquidity', 'button')}${route('activity', 'Verify a transaction')}</div></section></div>
  <section class="notes lab-intro"><div><h2>What if trading stops?</h2><p>Compare how four strategies handle the same fees. Track the reserve hour by hour, stop income for up to 30 days, then replay the recovery.</p></div><div class="row">${btn('experiments', 'Run a reserve study', 'primary')}${route('research', 'Compare strategies')}</div></section>
- <section class="home-log"><div class="section"><h2>Latest Metabol launches</h2>${route('market', 'View market')}</div><div id="latest">Reading the public index…</div>
+ <section class="home-log"><div class="section"><h2>Latest EnzymeMM launches</h2>${route('market', 'View market')}</div><div id="latest">Reading the public index…</div>
  <div class="row">${route('analytics', 'Compare projects')}${route('activity', 'Launch history')}${out('https://solscan.io/account/' + registry, 'Solana index')}</div></section>
  <section class="notes"><h2>Reading the records</h2>
  <details><summary>How do I check what a creator chose?</summary><p>Open a token in Market. Its receipt links to the mint, creator, budget and creation transaction. Paste a signature into ${route('activity', 'Activity')} to independently read it from Solana.</p></details>
@@ -752,7 +752,7 @@ function indexStats() {
       stat(nextPage ? 'Launches in view' : 'Confirmed launches', value(count)) +
       stat('Fee strategies', String(policies.length)) +
       stat('Adaptive threshold', '72 <em>hours</em>') +
-      stat('Metabol launch fee', '0 <em>SOL</em>')
+      stat('EnzymeMM launch fee', '0 <em>SOL</em>')
   } else
     el.innerHTML =
       stat('Confirmed launches', value(count)) +
@@ -761,10 +761,10 @@ function indexStats() {
       stat('Fee plans in use', value(plans) + ' <em>/ 4</em>')
   $('#index-label').textContent =
     indexState === 'ready'
-      ? (nextPage ? 'Metabol · Latest loaded records' : 'Metabol launch index') + ' · ' + when(indexRead)
+      ? (nextPage ? 'EnzymeMM · Latest loaded records' : 'EnzymeMM launch index') + ' · ' + when(indexRead)
       : indexState === 'loading'
-        ? 'Metabol · Reading Solana launch records'
-        : 'Metabol · Launch index unavailable'
+        ? 'EnzymeMM · Reading Solana launch records'
+        : 'EnzymeMM · Launch index unavailable'
 }
 let areaMode = 'reserve',
   areaDays = 7
@@ -828,7 +828,7 @@ function renderOverview() {
     (live
       ? figures()
       : `<div class="strip"><div id="index-stats" class="stats"></div></div>
- <div class="experiment"><section class="specimen"><div class="section"><h2>Metabol’s fee model</h2><span class="muted" id="activity-label"></span></div>${plate()}<p class="caption"><i>Fig. 1.</i> The cell illustrates your fee budget. Its outline grows with the reserve share.</p></section>${areaPanel()}</div>`)
+ <div class="experiment"><section class="specimen"><div class="section"><h2>EnzymeMM’s fee model</h2><span class="muted" id="activity-label"></span></div>${plate()}<p class="caption"><i>Fig. 1.</i> The cell illustrates your fee budget. Its outline grows with the reserve share.</p></section>${areaPanel()}</div>`)
   anim = cell($('#organism'), 0)
   if (live) {
     marketData(official)
@@ -875,7 +875,7 @@ function analytics() {
   return (
     title(
       'Launch analytics',
-      'Compare tokens created through Metabol. Each record links to its original Solana transaction.',
+      'Compare tokens created through EnzymeMM. Each record links to its original Solana transaction.',
       btn('reload', 'Refresh'),
     ) +
     `
@@ -883,7 +883,7 @@ function analytics() {
  <div class="split cohort"><section><div class="section"><h2>Budgets chosen at launch</h2></div><div id="mix"></div><p class="caption">Counts come from each launch instruction. Each bar shows the share of launches using that plan.</p></section>
  <section><div class="section"><h2>Market coverage</h2></div><div id="depth"></div><p class="caption">Market figures use the highest-liquidity indexed pair per mint. A missing quote stays unavailable until the provider returns data.</p></section></div>
  <div class="section table-controls"><h2>Project rankings</h2><div class="row"><select id="rank" aria-label="Rank projects"><option value="liquidity">Pool liquidity</option><option value="volume">24h volume</option><option value="cap">Market cap</option><option value="oldest">Oldest first</option></select>${btn('export', 'Download JSON', 'aslink')}</div></div>
- <div id="latest">Reading the launch index…</div><div id="older"></div><div class="methods"><div><h2>What gets counted?</h2><p>We read successful Pump creation transactions with the Metabol budget tag. Each distinct mint counts once. One wallet can launch several tokens. A creator is a wallet, not a verified individual.</p></div><div><h2>How far back does this go?</h2><p>Each request scans up to 12 indexed transactions. Load earlier launches to extend the report. All figures and rankings use the same loaded records. Age measures time since launch, not solvency or continuous trading.</p></div></div>`
+ <div id="latest">Reading the launch index…</div><div id="older"></div><div class="methods"><div><h2>What gets counted?</h2><p>We read successful Pump creation transactions with the EnzymeMM budget tag. Each distinct mint counts once. One wallet can launch several tokens. A creator is a wallet, not a verified individual.</p></div><div><h2>How far back does this go?</h2><p>Each request scans up to 12 indexed transactions. Load earlier launches to extend the report. All figures and rankings use the same loaded records. Age measures time since launch, not solvency or continuous trading.</p></div></div>`
   )
 }
 function drawReport() {
@@ -942,7 +942,7 @@ function drawReport() {
         : notice(
             rows.length
               ? 'No priced pools in the loaded records.'
-              : 'The map fills as Metabol tokens launch and acquire liquidity.',
+              : 'The map fills as EnzymeMM tokens launch and acquire liquidity.',
           )) +
       '<p class="muted">Without a liquidity reading · ' +
       (rows.length - rated.length) +
@@ -965,7 +965,7 @@ async function marketData(mint) {
   const fresh = liveMint !== mint
   liveMint = mint
   $('#market-label').textContent =
-    (page === 'home' ? 'Metabol · Official token · ' : 'Trading data · ') + mint
+    (page === 'home' ? '$ENZYMEMM · Official token · ' : 'Trading data · ') + mint
   if (fresh) {
     chartSeq++
     activePair = null
@@ -1068,12 +1068,12 @@ function market() {
   return (
     title(
       'Market',
-      'Tokens launched through Metabol on Solana. Select a token to view its market, creator and transaction.',
+      'Tokens launched through EnzymeMM on Solana. Select a token to view its market, creator and transaction.',
       route('launch', 'Launch a token', 'button primary'),
     ) +
     `
  <div class="filters"><input id="search" type="search" aria-label="Find a token" placeholder="Name, ticker or mint"><select id="scope" aria-label="Filter launches"><option value="">All launches</option><option value="mine">My launches</option></select><select id="plan-filter" aria-label="Fee budget"><option value="">All budgets</option>${policies.map(([name], i) => `<option value="${i}">${name}</option>`).join('')}</select><select id="order" aria-label="Sort launches"><option value="slot">Newest first</option><option value="marketCap">Market cap</option><option value="volume">24h volume</option></select>${btn('reload', 'Refresh')}</div><div id="latest">Reading confirmed transactions…</div><div id="older"></div>
- <h2>Look up any Solana token</h2><p>External tokens open separately and stay out of the Metabol launch list.</p><form id="lookup" class="row"><input name="mint" placeholder="Paste a token address" required aria-label="Token mint"><button class="button">View token</button></form>`
+ <h2>Look up any Solana token</h2><p>External tokens open separately and stay out of the EnzymeMM launch list.</p><form id="lookup" class="row"><input name="mint" placeholder="Paste a token address" required aria-label="Token mint"><button class="button">View token</button></form>`
   )
 }
 function renderRows() {
@@ -1100,7 +1100,7 @@ function renderRows() {
       notice(
         marketRows.length || nextPage
           ? 'No matching launches in these records.'
-          : 'No confirmed Metabol launches yet.',
+          : 'No confirmed EnzymeMM launches yet.',
       ) + route('launch', 'Launch a token')
     return
   }
@@ -1253,7 +1253,7 @@ async function tokenInfo(mint, sig) {
     if (v !== version) return
     if (x && x.mint === mint) {
       $('h1').textContent = x.name + ' · ' + x.symbol
-      $('#info').textContent = 'Confirmed Metabol launch · ' + policies[x.plan][0] + ' budget'
+      $('#info').textContent = 'Confirmed EnzymeMM launch · ' + policies[x.plan][0] + ' budget'
       proof.innerHTML =
         entries([
           ['Created', x.time ? when(x.time) : 'Unknown'],
@@ -1263,7 +1263,7 @@ async function tokenInfo(mint, sig) {
           ['Metadata', /^https:\/\//.test(x.uri) ? out(x.uri, 'Open JSON') : 'Unavailable'],
         ]) + route('fees/' + x.plan, 'View fee budget')
     } else {
-      $('#info').textContent = 'Address lookup · No verified Metabol receipt supplied'
+      $('#info').textContent = 'Address lookup · No verified EnzymeMM receipt supplied'
       proof.innerHTML = route('activity', 'Verify a launch transaction')
     }
   } catch {
@@ -1298,13 +1298,13 @@ function launch() {
  <label id="hosted" hidden>Metadata JSON URL<input name="uri" type="url" placeholder="https://" maxlength="200" disabled><small>Use publicly readable HTTPS metadata with the same name and ticker.</small></label>
  <h2>2. Choose a fee budget</h2>
  <label>Reserve / Liquidity / Burn (%)<select name="plan">${plans(/^[0-3]$/.test(id) ? Number(id) : 3)}</select></label><p>This public plan suggests how to use creator fees. You keep control of the funds. Adaptive increases the reserve share when SOL covers less than 72 hours of expenses.</p><div id="plan-card"></div><details class="launch-costs"><summary>Optional reserve &amp; operating costs</summary><p class="muted">For your private calculation only. These values are not published or spent.</p>${reserveTool()}</details></section>
- <section class="review"><h2>3. Review your launch</h2><div class="ident"><img id="art" src="metabol.png" width="55" height="55" alt=""><b id="namePreview">Your token</b></div>
+ <section class="review"><h2>3. Review your launch</h2><div class="ident"><img id="art" src="enzymemm.png" width="55" height="55" alt=""><b id="namePreview">Your token</b></div>
  ${entries([
    ['Network', 'Solana mainnet'],
    ['Market', 'pump.fun · SOL'],
    ['First buy', 'None'],
    ['Creator', wallet ? addr(wallet.address) : 'Connect a wallet'],
-   ['Metabol fee', '0 SOL'],
+   ['EnzymeMM fee', '0 SOL'],
    ['Creator fees', 'Paid to the creator'],
  ])}
  <p>After the curve completes, you can provide liquidity on PumpSwap. Trading, fee income and graduation are not guaranteed.</p>
@@ -1392,9 +1392,9 @@ function liquidity() {
 }
 function guide() {
   return (
-    title('How it works', 'Metabol is a wallet-operated market-making tool for Solana token creators.') +
+    title('How it works', 'EnzymeMM is a wallet-operated market-making tool for Solana token creators.') +
     `<div class="methods"><div>
- <h2>01 · Launch on pump.fun</h2><p>Choose a name, ticker and budget. Sign a Pump create_v2 instruction with a public Metabol tag in the same transaction. Your connected wallet remains the creator. There is no mandatory first purchase.</p>
+ <h2>01 · Launch on pump.fun</h2><p>Choose a name, ticker and budget. Sign a Pump create_v2 instruction with a public EnzymeMM tag in the same transaction. Your connected wallet remains the creator. There is no mandatory first purchase.</p>
  <h2>02 · Find your token</h2><p>Open Market after confirmation. Anyone can read the launch record without a wallet. A new token can appear here before trading services publish its first price.</p>
  <h2>03 · Collect your fees</h2><p>When trades generate eligible SOL creator fees, claim them from the Creator fees page. A creator vault can be shared by several tokens. The balance excludes rent and does not measure lifetime earnings.</p>
  <h2>04 · Make a market</h2><p>When the bonding curve graduates, add your own tokens and SOL to the canonical PumpSwap pool. Traders interact with the pool without waiting for you to place orders. You sign every change to your position.</p>
@@ -1559,7 +1559,7 @@ function launchEvents() {
     for (const el of $('#files').querySelectorAll('input,textarea')) el.disabled = url
     a.uri.disabled = !url
     a.uri.required = url
-    $('#art').src = url ? 'metabol.png' : artUrl || 'metabol.png'
+    $('#art').src = url ? 'enzymemm.png' : artUrl || 'enzymemm.png'
   }
   a.file.onchange = async () => {
     artwork = null
@@ -1638,7 +1638,7 @@ async function launchAction(w, update) {
       a.uri.value = d.uri
       $('#mode').value = 'uri'
       $('#mode').onchange()
-      $('#art').src = artUrl || 'metabol.png'
+      $('#art').src = artUrl || 'enzymemm.png'
     }
   } else {
     if (!/^https:\/\//.test(d.uri) || Buffer.byteLength(d.uri) > 200)
@@ -1783,7 +1783,7 @@ function render() {
   document.body.classList.remove('expanded')
   if (modal.open) modal.close()
   header()
-  document.title = 'Metabol · ' + (nav[page] || extra[page] || 'Token')
+  document.title = 'EnzymeMM · ' + (nav[page] || extra[page] || 'Token')
   main.innerHTML =
     '<article class="' +
     (page === 'home' ? 'paper' : 'body') +
@@ -1906,7 +1906,7 @@ document.addEventListener('submit', async (e) => {
         const r = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) && (await receipt(sig))
         box.innerHTML = r
           ? '<p>Confirmed · ' + route('token/' + r.mint + '/' + sig, r.name) + ' · ' + txlink(sig) + '</p>'
-          : notice('No matching confirmed Metabol creation found.')
+          : notice('No matching confirmed EnzymeMM creation found.')
       } catch (e) {
         box.innerHTML = error(e)
       }
@@ -2024,7 +2024,7 @@ document.addEventListener('click', async (e) => {
         break
       }
       case 'report-json':
-        download('metabol-report', {
+        download('enzymemm-report', {
           asOf: indexRead || null,
           source: registry,
           scope: 'Loaded launches only',
@@ -2037,7 +2037,7 @@ document.addEventListener('click', async (e) => {
       case 'report-csv':
       case 'rank-csv': {
         const rows = a === 'rank-csv' ? rankRows(marketRows, $('#rank').value) : reportRows()
-        dataFile('metabol-launches', [
+        dataFile('enzymemm-launches', [
           [
             'UTC',
             'name',
@@ -2079,7 +2079,7 @@ document.addEventListener('click', async (e) => {
         await loadLedger(true)
         break
       case 'vault-csv':
-        dataFile('metabol-vault', [
+        dataFile('enzymemm-vault', [
           ['vault', 'slot', 'signature', 'beforeLamports', 'afterLamports', 'deltaLamports'],
           ...visibleFlows().map((r) => [vaultKey, r.slot, r.sig, r.before, r.after, r.delta]),
         ])
@@ -2164,10 +2164,10 @@ document.addEventListener('click', async (e) => {
         )
         break
       case 'study-json':
-        download('metabol-study', activeStudy)
+        download('enzymemm-study', activeStudy)
         break
       case 'study-csv':
-        dataFile('metabol-study', [
+        dataFile('enzymemm-study', [
           ['hour', 'input_lamports', 'opening', 'reserve', 'liquidity', 'burn', 'spend', 'closing'],
           ...activeStudy.events.map((e) => [
             e.hour,
@@ -2274,7 +2274,7 @@ document.addEventListener('click', async (e) => {
         el.disabled = false
         break
       case 'export':
-        download('metabol-launches', marketRows)
+        download('enzymemm-launches', marketRows)
         break
       case 'pause': {
         const paused = anim.pause()

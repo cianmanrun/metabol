@@ -63,6 +63,15 @@ test('signed SDK creation round-trips through the public launch reader', async (
     registry,
   )
 })
+test('new mints use the EnzymeMM tag and historical receipts remain readable', async () => {
+  const { record } = await fixture()
+  const tag = record.transaction.message.instructions[2]
+  assert.equal(Buffer.from(bs58.decode(tag.data)).toString(), 'EnzymeMM:v1:3')
+  tag.data = bs58.encode(Buffer.from('Metabol:v1:3'))
+  assert.equal(decode(record).plan, 3)
+  tag.data = bs58.encode(Buffer.from('EnzymeMM:v1:4'))
+  assert.equal(decode(record), null)
+})
 test('reject unrelated, failed, unsigned, malformed and duplicate launches', async () => {
   const { record } = await fixture()
   for (const mutate of [

@@ -25,6 +25,8 @@ with sync_playwright() as pw:
  go('')
  p.evaluate("document.fonts.ready")
  p.wait_for_selector('#plan-panel .policy-row')
+ assert p.locator('header .brand').inner_text().strip()=='EnzymeMM'
+ assert '$ENZYMEMM' in p.locator('main').inner_text()
  assert 'SOL / USDC' not in p.locator('body').inner_text()
  assert not any('dexscreener.com/' in u or 'geckoterminal.com/' in u for u in sources)
  assert 'Example' in p.locator('.area-head').inner_text()
@@ -59,14 +61,14 @@ with sync_playwright() as pw:
  p.fill('#held','0.71')
  assert 'Defense' in p.locator('#coverage-list .hit').inner_text()
  click('clear-reserve')
- assert p.locator('header img').get_attribute('src')=='metabol.png'
+ assert p.locator('header img').get_attribute('src')=='enzymemm.png'
  assert p.locator('#margin section').count()>=9
  click('band:2');click('close')
  with p.expect_download() as csv:click('report-csv')
  assert b'budget' in csv.value.path().read_bytes()
  click('cite')
  with p.expect_download() as bib:p.locator('dialog a[download]').click()
- assert 'Metabol' in bib.value.path().read_text()
+ assert 'EnzymeMM' in bib.value.path().read_text()
  click('experiments')
  p.wait_for_selector('#workbench')
  p.fill('#income','1.01')
@@ -105,7 +107,7 @@ with sync_playwright() as pw:
  click('pause');click('in');click('out');click('expand');p.keyboard.press('Escape')
  assert not p.locator('body.expanded').count()
 
- p.screenshot(path='../Metabol-Home.png')
+ p.screenshot(path='../EnzymeMM-Home.png')
  click('wallet')
  assert p.locator('dialog').is_visible()
  click('close')
@@ -158,10 +160,11 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':w,'height':855})
   for page in ['', 'market','launch','fees','liquidity','activity','analytics','ecosystem','survival','research','metabolism','guide','token/So11111111111111111111111111111111111111112']:
    go(page)
+   assert p.title().startswith('EnzymeMM') and 'Metabol' not in p.locator('body').inner_text()
    diff=p.evaluate("document.body.scrollWidth-innerWidth")
    if diff>1:errors.append((w,page,diff))
    if w in (390,1440) and page in ('','launch','market'):
-    p.screenshot(path='../Metabol-'+str(w)+'-'+(page or 'overview')+'.png',full_page=True)
+    p.screenshot(path='../EnzymeMM-'+str(w)+'-'+(page or 'overview')+'.png',full_page=True)
   print(w,'checked',flush=True)
  print('Errors',errors)
  b.close()

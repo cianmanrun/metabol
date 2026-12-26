@@ -60,7 +60,7 @@ export function decode(tx) {
     if (tags.length !== 1 || ix.length !== 1) return null
     const tag = Buffer.from(bs58.decode(tags[0].data))
       .toString()
-      .match(/^Metabol:v1:([0-3])$/)
+      .match(/^(?:EnzymeMM|Metabol):v1:([0-3])$/)
     if (!tag) return null
     const create = ix[0],
       mint = keys[create.accounts[0]],
@@ -149,7 +149,7 @@ export async function candles(pair, n) {
   )
   return r.data.attributes.ohlcv_list.reverse().filter((row) => Number.isFinite(row[4]))
 }
-export const marker = (plan) => 'Metabol:v1:' + plan
+export const marker = (plan) => 'EnzymeMM:v1:' + plan
 
 export function balanceChange(t, key) {
   if (!t?.meta || t.meta.err) return null

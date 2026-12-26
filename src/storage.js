@@ -13,7 +13,7 @@ export async function upload(wallet, data, type) {
   const item = globalThis.arbundles.createData(data, signer, {
     tags: [
       { name: 'Content-Type', value: type },
-      { name: 'App-Name', value: 'Metabol' },
+      { name: 'App-Name', value: 'EnzymeMM' },
     ],
   })
   await item.sign(signer)
