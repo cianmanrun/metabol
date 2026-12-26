@@ -1,3 +1,4 @@
+import { displayArtwork } from './artwork.js'
 import { policy, decision, describe, initialState } from './automation.js'
 import { drawArea, reserveSeries, launchSeries } from './runway-chart.js'
 import { types, bands, stage, cost, runway, make, step, verify, validStudy, totals } from './model.js'
@@ -1112,7 +1113,7 @@ function renderRows() {
       .slice(0, page === 'home' ? 4 : filtered.length)
       .map(
         (x) =>
-          `<article><a class="ident" href="#/token/${x.mint}/${x.sig}">${x.pair?.info?.imageUrl?.startsWith('https://cdn.dexscreener.com/') ? `<img width="34" height="34" src="${esc(x.pair.info.imageUrl)}" alt="">` : `<b class="stamp">${esc(x.symbol.slice(0, 2))}</b>`}<span>${esc(x.name)}<small>${esc(x.symbol)} · ${short(x.mint)}</small></span></a>${
+          `<article><a class="ident" href="#/token/${x.mint}/${x.sig}"><b class="stamp">${esc(x.symbol.slice(0, 2))}</b><span>${esc(x.name)}<small>${esc(x.symbol)} · ${short(x.mint)}</small></span></a>${
             page === 'home'
               ? '<span>' + esc(policies[x.plan][0]) + '</span>'
               : entries([
@@ -1124,6 +1125,7 @@ function renderRows() {
       )
       .join('') +
     '</div>'
+  box.querySelectorAll('.ident .stamp').forEach((el, i) => displayArtwork(el, filtered[i]))
 }
 let reading = 0
 async function loadRows(older = false) {
@@ -1254,7 +1256,11 @@ async function tokenInfo(mint, sig) {
     const x = sig && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) ? await receipt(sig) : null
     if (v !== version) return
     if (x && x.mint === mint) {
-      $('h1').textContent = x.name + ' · ' + x.symbol
+      const heading = $('h1')
+      heading.textContent = x.name + ' · ' + x.symbol
+      const slot = document.createElement('span')
+      heading.prepend(slot)
+      displayArtwork(slot, x, 44)
       $('#info').textContent = 'Confirmed EnzymeMM launch · ' + policies[x.plan][0] + ' budget'
       proof.innerHTML =
         entries([
