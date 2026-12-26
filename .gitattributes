@@ -1,0 +1,2 @@
+public/*.js -text -diff linguist-generated=true
+public/*.txt text eol=lf linguist-generated=true

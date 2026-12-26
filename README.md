@@ -1,39 +1,46 @@
 # Metabol
 
-[A token with a metabolism](https://cianmanrun.github.io/metabol/)
+[Home](https://cianmanrun.github.io/metabol/) · [Market](https://cianmanrun.github.io/metabol/#/market) · [Launch](https://cianmanrun.github.io/metabol/#/launch)
 
-An interactive, English-language front end for testing how creator fee allocation affects a token's operating reserve. The microscope is a procedural ASCII visualization. Changing the reserve affects the cell's envelope, organelles and speed.
+Metabol is a wallet-operated market-making interface for Solana token creators. It connects to Solana mainnet. Each write requires a signature. There is no server-side trading account.
 
-## Run
+## Workflow
 
-From this directory run `python -m http.server 8080 --bind 127.0.0.1` and open http://127.0.0.1:8080/. There are no runtime packages, external fonts or build steps. Serve over HTTP because the browser loads ES modules. GitHub Pages serves main at the repository root. Fragment routes work on a subpath.
+1. **Launch.** Use a desktop Solana wallet or a wallet browser with Wallet Standard support. Supply an HTTPS JSON URL with CORS and matching name, uppercase symbol and image or sign two ANS-104 messages to publish a resized image and JSON through ArDrive Turbo. The storage service can reject an upload, impose size limits or require credits. Uploaded data may persist permanently, even if the mint is canceled.
+2. **Review.** The official Pump SDK builds a SOL-quoted create_v2 with the connected wallet as fee payer and creator. A new mint key signs the creation in memory. The creation has no initial purchase, no Metabol transfer and no platform fee. The wallet pays network fees and rent. The client checks a mainnet preflight before requesting a transaction signature, verifies the returned message and signatures, then sends the transaction and checks confirmation. Do not retry an ambiguous submission until you check its signature in Activity.
+3. **Market.** The same transaction includes an SPL Noop instruction with the read-only public index address and a budget choice. Each page reads 12 recent index references. The reader checks for successful execution, a single Pump create_v2, creator and mint signers, matching creator and a valid budget marker. The tag format is public and anyone can use it. It proves that a transaction follows this convention, not that it was submitted from this particular domain. Search and sorting apply to loaded records. Receipt availability depends on RPC history. Submitted signatures are also kept locally for convenience.
+4. **Creator fees.** Read the direct creator SOL vault and PumpSwap creator WSOL fees, then review a claim to the connected creator wallet. These balances are wallet-wide and exclude split arrangements and unrelated quote currencies. Budgets suggest a reserve, liquidity and burn allocation without automatically directing the proceeds. Adaptive uses 85 / 10 / 5 if available SOL is below 72 hours of the supplied hourly expenses.
+5. **Liquidity.** After graduation, check the canonical PumpSwap pool. Supply both assets or redeem LP for both assets using the Pump AMM SDK with 0.5% slippage tolerance. The SDK may unwrap WSOL. Review wallet changes and the precise mint before signing. LP deposits can lose value. A separate Burn action permanently destroys the specified tokens from the connected wallet's associated account. No scheduled trading, buybacks, automatic burning or custody.
 
-## Paper interface
+## Data sources
 
-The front page pairs a moving microscope plate with an interactive reserve chart. The margin links to source code, navigation, verification, BibTeX, printing and data exports. On small screens the index follows the article. The paper uses Tinos, Arimo and Cousine, served locally.
+Solana RPC reads use PublicNode. Public endpoints can throttle or truncate history. For high traffic provision a production RPC gateway and set rpcUrl in src/records.js before rebuilding. Never put secret keys in the static bundle. Market data comes from DEX Screener. Charts use GeckoTerminal dollar closes. The home page explicitly labels a Raydium SOL/USDC benchmark until an official mint is configured. The illustration uses observed turnover. No price history is generated. Clients refresh the visible chart every minute. A listed token can lack a DEX pair until providers index its market.
 
-## Lab
+## Build and check
 
-- **Organism** lets you add fee inputs, advance time without income, inspect points on the chart, zoom or pause the microscope and examine reserve thresholds.
-- **Metabolism** shows the energy ledger, next fee allocation, event filters, local replay verification, and CSV and JSON exports.
-- **Launch** creates a local specimen with artwork, links, initial capital, underlying cost and one of four strategies. An optional mint enables a public DEX Screener lookup. The external pump.fun creation link opens their separate flow.
-- **Species** filters reference and personal experiments by name, strategy and source.
-- **Ecosystem** aggregates the local population, reserves, costs and stage distribution.
-- **Survival** ranks modeled runway, age or reserves and exports rankings.
-- **Research** compares a no-income period and a counterfactual replay of the same fee history under four strategies. Import and reset controls live here.
+Use Node 24, npm, Chrome and Python with Playwright. The public directory contains prebuilt lazy-loaded modules for GitHub Pages. Serve the repository root, including index.html, public, fonts and style.css. Push the source and rebuilt output to main together. No credentials are required to run the site.
 
-## Scope and provenance
+~~~sh
+npm ci
+npm run build
+npm test
+python -m http.server 18539 --bind 127.0.0.1
+# In another shell
+python -m pip install playwright
+python tests/browser.py http://127.0.0.1:18539/
+~~~
 
-All lab amounts are local simulations. The eight reference specimens use deterministic scenarios from src/model.js. Each starts after 168 modeled hours. No fees are collected and no tokens are minted, traded, burned or transferred by this site. Budget allocations do not attest to execution. There is no official token address configured. Local state is saved in this origin's localStorage. Export the record before clearing storage. Use one tab for edits.
+The browser test uses an isolated profile, intercepts the settings feed for a hot-refresh assertion and rejects signing with a test provider. It blocks transaction submission. The unit suite builds SDK instructions, signs local messages with disposable keys and checks parsing and tamper detection. Mainnet reads, local execution and a confirmed mainnet spend are different tests. These checks do not verify a funded public launch, an Arweave upload or a mainnet position change.
 
-A user-initiated market lookup sends a public mint to [DEX Screener](https://docs.dexscreener.com/api/reference). The most liquid matching base-token pair is displayed separately. Quotes never enter the simulated ledger. No private keys, user accounts, custody or signing are involved.
+## Public settings
 
-## Computation
+The settings branch contains public.json. Repository writers update via their own authenticated GitHub CLI. This changes no site code. The active page checks every two seconds while visible. Actual latency includes GitHub CDN caching and network time. The client has read access only.
 
-Balances are integers in lamports. Each income is split according to the strategy at the start of the event. The burn budget absorbs division remainders. Time advances only when the user runs a drought. At each hour the reserve covers the smaller of its remaining balance or the stage-dependent budget. Estimated runway includes a final fraction of an hour. Each replay recomputes all event fields and compares the resulting balances. This is an arithmetic check and cannot authenticate the origin of an imported file.
+~~~sh
+node tools/settings.mjs
+node tools/settings.mjs mint PUBLIC_MINT
+node tools/settings.mjs x ACCOUNT_HANDLE
+node tools/settings.mjs mint --clear
+~~~
 
-## Tests
-
-Use Node 22 or newer to run `node --test tests/model.test.mjs`. For browser checks, install Python Playwright and Google Chrome, then run `python tests/browser.py http://127.0.0.1:8080/`. The browser test uses an ephemeral profile and local files only. It does not submit transactions.
-
-Fonts are self-hosted with their OFL notices under fonts/. The original art and layout use procedural Canvas, SVG and CSS.
+The helper checks initialized SPL mints, uses the previous file SHA to avoid lost writes, and verifies the raw feed. The mark links to the project. The X icon stays unlinked until a handle is configured. Source links are in the footer and margin. Fonts have OFL notices in fonts.
