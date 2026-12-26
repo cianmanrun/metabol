@@ -7,11 +7,21 @@ The optional Node.js runner is a separate operator process. It only collects eli
 ## Requirements
 
 - Use Node.js 24 and a single trusted machine with persistent storage. Clone the repository and run `npm ci` including development dependencies. The runner builds its local SDK adapter using the pinned esbuild package.
-- Use an independently controlled dedicated creator wallet. Keep a secure, recoverable backup. An ordinary wallet connection on Pages never authorizes the runner. If your wallet only signs interactively, use the manual controls. Do not export a primary wallet for this purpose.
-- The signer must be the direct creator or the unique 100% wallet recipient in a verified Pump fee configuration. The direct path collects all eligible direct SOL creator fees of the wallet, possibly from other projects. The sole recipient path distributes only the selected mint. Multiple beneficiaries and program-owned beneficiaries are unsupported.
+- Use an independently controlled dedicated operator wallet. Keep a secure, recoverable backup. An ordinary wallet connection on Pages never authorizes the runner. If your wallet only signs interactively, use the manual controls. Do not export a primary wallet for this purpose.
+- For claims the signer must be the direct creator or the unique 100% wallet recipient in a verified Pump fee configuration. The direct path collects all eligible direct SOL creator fees of the wallet, possibly from other projects. The sole recipient path distributes only the selected mint. Multiple beneficiaries and program-owned beneficiaries are unsupported.
 - The automated path requires a graduated pool, matching tokens and fee-paying SOL. It stops for an existing associated WSOL account to prevent the SDK closing it. Keep other processes away from this wallet. A manual claim while the runner is waiting changes the available budget.
 - A public mainnet RPC is used by default. For production, set ENZYMEMM_RPC to a trusted HTTPS mainnet RPC with transaction history. Keep provider tokens out of the browser, logs and Git. The runner verifies the network genesis hash.
 - Never place a keypair, private environment file, plan or state database in the published project. GitHub Pages serves repository content. Keep the plan in a private directory outside the checkout.
+
+## Manual funding from a separate wallet
+
+When the creator claims rewards elsewhere, choose **SOL transferred to a separate wallet**. Supply the operator public key and signature of one finalized direct System Program SOL transfer. The sender must sign, the recipient must not sign, and the full net increase must equal that transfer. This proves receipt of SOL only. The operator does not have to be the creator. There is no fee claim in this mode.
+
+Only the selected transfer's liquidity share can fund one deposit, bounded by the plan, available SOL above the reserve and a 0.005 SOL cushion for costs. Matching tokens must already be in the operator's associated token account. The signing wallet owns the LP. Re-exporting the same receipt does not reset its usage. A submission reserves the receipt in the same SQLite transaction as the signature journal, even if broadcasting fails. Do not discard the journal or operate from multiple hosts.
+
+Run `node tools/watch.mjs PUBLIC_OPERATOR_ADDRESS PRIVATE_STATE_DIRECTORY` to monitor the public CA setting, finalized native SOL receipts and pool readiness without a key. Use an absolute state path outside the published checkout. Add `--once` to exit after one check. Verify the timestamp and any errors in status.json. The monitor polls every 20 seconds after each check and catches up from its local cursor. It never creates, authorizes or signs a plan. A change to public.json cannot retarget an approved plan.
+
+The optional Windows desktop integration uses a private parent/child pipe for one deposit. The desktop checks the plan hash and decodes the message before requesting confirmation. No web page can activate this mode. Do not set ENZYMEMM_REVIEW in a standalone shell. The desktop wallet and its encrypted files are local to the operator, outside this repository.
 
 ## Review before activation
 

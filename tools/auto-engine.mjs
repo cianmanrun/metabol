@@ -19,6 +19,7 @@ export function ledger(path, p) {
     owner = p.creator
   db.exec(`PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,owner TEXT,revision INTEGER,body TEXT);
+ CREATE TABLE IF NOT EXISTS funding(sig TEXT PRIMARY KEY, plan TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS log(id TEXT,at TEXT,entry TEXT);`)
   const insert = db.prepare('INSERT OR IGNORE INTO plans VALUES (?,?,0,?)')
   insert.run(id, owner, printable(initialState()))
@@ -39,6 +40,12 @@ export function ledger(path, p) {
           .get(owner, id)
       )
         throw Error('A different plan has a pending signature for this wallet.')
+      if (p.mode === 'funded' && event.event === 'submitted') {
+        if (state.pending?.action !== 'deposit' || state.pending.fundingSig !== p.fundingSig)
+          throw Error('Funded plans may only deposit against their selected receipt.')
+        if (!db.prepare('INSERT OR IGNORE INTO funding VALUES (?,?)').run(p.fundingSig, id).changes)
+          throw Error('Transfer already reserved. Inspect the original transaction.')
+      }
       const result = db
         .prepare('UPDATE plans SET revision=revision+1,body=? WHERE id=? AND revision=?')
         .run(printable(state), id, rev)
@@ -53,6 +60,7 @@ export function ledger(path, p) {
   return {
     get,
     save,
+    used: () => p.mode === 'funded' && !!db.prepare('SELECT 1 FROM funding WHERE sig=?').get(p.fundingSig),
     close: () => db.close(),
     history: () =>
       db
@@ -77,6 +85,7 @@ export async function cycle(p, store, io, live = false) {
     )
   }
   if (state.paused || Date.now() >= p.expires) return state.paused ? 'Paused' : 'Plan expired'
+  if (store.used()) return 'Transfer already reserved. Check the original plan history.'
   const read = await io.read(p)
   const plan = decision(p, state, read)
   if (plan.action === 'wait') return plan.reason
@@ -90,6 +99,14 @@ export async function cycle(p, store, io, live = false) {
   if (!live) return 'Read only. ' + summary
   if (Date.now() >= p.expires) throw Error('Plan expired during preparation.')
   const pending = {
+    ...(p.mode === 'funded'
+      ? {
+          fundingSig: p.fundingSig,
+          sender: read.sender,
+          received: String(read.received),
+          fundingSlot: read.fundingSlot,
+        }
+      : {}),
     owner: p.creator,
     action: plan.action,
     share: plan.split.shares[1],

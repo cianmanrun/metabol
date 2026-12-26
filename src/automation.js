@@ -1,4 +1,5 @@
 import { amount, address, units } from './records.js'
+import { validSig } from './funding.js'
 import { policyFor } from './metrics.js'
 
 export const mainnet = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'
@@ -18,6 +19,10 @@ export function policy(raw) {
     'expires',
     'walletWide',
   ]
+  if (p.mode === 'funded') {
+    fields.push('fundingSig')
+    if (!validSig(p.fundingSig)) throw Error('A manual funding plan needs its transfer signature.')
+  }
   if (!p || Object.keys(p).some((k) => !fields.includes(k)) || fields.some((k) => !Object.hasOwn(p, k)))
     throw Error('Use the complete exported plan with no extra fields.')
   if (
@@ -29,7 +34,7 @@ export function policy(raw) {
   )
     throw Error('Enter different valid creator and token addresses.')
   if (!Number.isInteger(p.plan) || p.plan < 0 || p.plan > 3) throw Error('Choose a fee budget.')
-  if (!['direct', 'sole'].includes(p.mode) || p.walletWide !== (p.mode === 'direct'))
+  if (!['direct', 'sole', 'funded'].includes(p.mode) || p.walletWide !== (p.mode === 'direct'))
     throw Error('Acknowledge the exact source of creator fees.')
   for (const k of ['hourly', 'floor', 'minClaim', 'perDeposit', 'totalSol', 'totalTokens']) {
     if (typeof p[k] !== 'string') throw Error('Enter amounts as decimal text.')
@@ -59,6 +64,13 @@ export function decision(p, s, read, now = Date.now()) {
   if (now >= p.expires) return wait('Plan expired.')
   if (read.creator !== p.creator || read.mint !== p.mint || read.mode !== p.mode || !read.sol)
     throw Error('The creator, token or SOL quote does not match the approved plan.')
+  const manual = p.mode === 'funded'
+  if (manual && (s.cycles || s.credit !== '0')) return wait('This transfer has already been used.')
+  if (
+    manual &&
+    (read.fundingSig !== p.fundingSig || typeof read.received !== 'bigint' || read.received <= 0n)
+  )
+    throw Error('Funding receipt mismatch.')
   if (!read.complete) return wait('Waiting for graduation to the canonical PumpSwap SOL pool.')
   if (read.wrapped)
     return wait('Existing wrapped SOL account detected. Use manual review to avoid closing it.')
@@ -70,10 +82,15 @@ export function decision(p, s, read, now = Date.now()) {
   if (s.cycles >= 1000) return wait('Plan cycle limit reached.')
   if (!read.inventory) return wait('Matching tokens are required. No swap will be placed.')
   const credit = BigInt(s.credit)
-  const action = credit ? 'deposit' : 'claim'
-  if (!credit && read.fees < amount(p.minClaim)) return wait('Waiting for the minimum creator fee balance.')
-  const split = allocate(p, read.balance, read.fees)
-  const limit = min(min(credit || split.liquidity, amount(p.perDeposit)), avail)
+  const action = manual || credit ? 'deposit' : 'claim'
+  const proceeds = manual ? read.received : read.fees
+  if (!credit && proceeds < amount(p.minClaim))
+    return wait(
+      manual ? 'Transfer below the selected minimum.' : 'Waiting for the minimum creator fee balance.',
+    )
+  const split = allocate(p, read.balance, proceeds)
+  const cap = min(min(credit || split.liquidity, amount(p.perDeposit)), avail)
+  const limit = manual ? min(cap, read.balance - amount(p.floor) - 5000000n) : cap
   if (limit < 10000n) return wait('The available liquidity allocation is too small.')
   return { action, limit, tokens, split }
 }
@@ -97,7 +114,8 @@ export function checkSimulation(p, read, prepared, action, limit) {
   if (read.balance + delta < amount(p.floor))
     throw Error('Simulation would breach the protected SOL reserve.')
   if (action === 'claim' && delta <= 0n) throw Error('Claim would not increase the wallet balance.')
-  if (action === 'deposit' && -delta > limit + 5000000n) throw Error('Unexpected deposit or rent debit.')
+  if (action === 'deposit' && (delta >= 0n || -delta > limit + 5000000n))
+    throw Error('Unexpected deposit or rent debit.')
 }
 export function settle(s, result) {
   const job = s.pending

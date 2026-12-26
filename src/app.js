@@ -1381,17 +1381,23 @@ function automation() {
   return (
     title(
       'Liquidity automation',
-      'Reinvest part of your creator fees into one PumpSwap pool. The LP tokens stay in the creator wallet.',
+      'Add liquidity to one PumpSwap pool using claimed fees or a verified SOL transfer. The signing wallet keeps the LP tokens.',
       route('liquidity', 'Manual controls', 'button'),
     ) +
     `<div class="split robot">
  <section><h2>01 · Inspect a token</h2>
- <p>Read public balances without connecting a wallet. Use a direct SOL creator wallet or a single 100% fee recipient.</p>
+ <p>Check public balances and pool eligibility without connecting a wallet.</p>
+ <label>Funding source<select id="auto-source"><option value="fees">Claim creator fees</option><option value="funded">SOL transferred to a separate wallet</option></select></label>
+ <div id="auto-funding" hidden>
+ <label>Operator wallet<input id="auto-owner" autocomplete="off" placeholder="Public Solana address"></label>
+ <label>Incoming SOL transaction<input id="auto-sig" autocomplete="off" placeholder="Paste the transfer signature"></label>
+ <p class="caption">One finalized transfer funds at most one deposit. This verifies receipt of SOL, not its origin as creator fees. Never paste a private key.</p>
+ </div>
  <label>Token address<input id="auto-mint" autocomplete="off" placeholder="Paste the mint" value="${esc(value)}"></label>
  <div class="row">${btn('inspect-auto', 'Check eligibility', 'primary')}${btn('watch-auto', 'Watch every minute')}</div>
  <p id="auto-message" role="status">Read only · Monitoring off</p><div id="auto-read"></div><div class="feedback" role="status"></div>
- <h2>Execution sequence</h2><ol class="steps"><li><b>Check.</b> Look for a graduated SOL pool, sufficient creator fees and matching token inventory.</li>
- <li><b>Collect.</b> Claim eligible fees from the approved source. Wait for the final Solana receipt and calculate the actual net SOL increase.</li>
+ <h2>Execution sequence</h2><ol class="steps"><li><b>Check.</b> Look for a graduated SOL pool, sufficient SOL and matching token inventory.</li>
+ <li><b>Verify funds.</b> Claim eligible fees or verify a direct SOL transfer. A funded plan never claims fees.</li>
  <li><b>Reinvest.</b> Quote the deposit again. Add SOL and tokens within the plan’s limits. Confirm the LP deposit before the next cycle.</li>
  <li><b>Keep the rest.</b> Reserve and burn allocations remain in the wallet. No automated swaps, withdrawals or burns.</li></ol>
  <p class="caption">Monitoring here only refreshes readings. The separate runner signs on your own machine, even when this page is closed.</p>
@@ -1403,7 +1409,7 @@ function automation() {
  ${[
    ['hourly', 'Hourly cost · SOL', 'Cost per hour'],
    ['floor', 'Keep at least · SOL', 'Minimum 0.01'],
-   ['minClaim', 'Claim from · SOL', 'Minimum 0.001'],
+   ['minClaim', 'Minimum funding · SOL', 'Minimum 0.001'],
    ['perDeposit', 'Per deposit · SOL', 'Maximum'],
    ['totalSol', 'Plan limit · SOL', 'All deposits'],
    ['totalTokens', 'Plan limit · tokens', 'Matching inventory'],
@@ -1429,6 +1435,9 @@ function automation() {
 }
 function automationEvents() {
   const box = $('#auto-mint'),
+    source = $('#auto-source'),
+    owner = $('#auto-owner'),
+    sig = $('#auto-sig'),
     form = $('#auto-plan'),
     status = $('#auto-message'),
     result = $('#auto-result'),
@@ -1454,6 +1463,7 @@ function automationEvents() {
     const { days, ...fields } = data
     return policy({
       ...fields,
+      ...(snapshot.mode === 'funded' ? { fundingSig: snapshot.fundingSig } : {}),
       mint: snapshot.mint,
       creator: snapshot.creator,
       plan: +fields.plan,
@@ -1508,26 +1518,45 @@ function automationEvents() {
         ['Quote', curve.sol === null ? 'Other' : 'SOL'],
       ])
       if (curve.sol === null) throw Error('Only SOL pools are supported.')
-      const read = await api.automationRead(mint)
+      const funded = source.value === 'funded'
+      if (funded && (!address(owner.value.trim()) || !sig.value.trim()))
+        throw Error('Enter an operator address and funding transaction signature.')
+      const read = funded
+        ? await api.automationRead(mint, owner.value.trim(), sig.value.trim())
+        : await api.automationRead(mint)
       if (!box.isConnected || n !== request) return
       if (read.feeAccount !== curve.creator || !read.sol)
         throw Error('The creator or quote changed. Check again.')
       snapshot = read
       at = Date.now()
       const scope =
-        read.mode === 'direct'
-          ? 'I understand that this wallet can claim fees across multiple tokens. I will use a dedicated creator wallet.'
-          : 'I have checked the sole recipient of this mint’s fees. I will use a dedicated wallet.'
+        read.mode === 'funded'
+          ? 'I verified this transfer and the operator wallet. This plan can deposit once, without claiming fees.'
+          : read.mode === 'direct'
+            ? 'I understand that this wallet can claim fees across multiple tokens. I will use a dedicated creator wallet.'
+            : 'I have checked the sole recipient of this mint’s fees. I will use a dedicated wallet.'
       if ($('#scope-label').textContent !== scope) {
         form.elements.walletWide.checked = false
         $('#scope-label').textContent = scope
       }
-      const values = [
-        ['Fee source', read.mode === 'direct' ? 'Wallet-wide' : 'This mint only'],
-        ['Recipient', addr(read.creator)],
-        ['Wallet SOL', units(read.balance)],
-        ['Estimated fees · SOL', units(read.fees)],
-      ]
+      const values =
+        read.mode === 'funded'
+          ? [
+              ['Operator wallet', addr(read.creator)],
+              ['Sender', addr(read.sender)],
+              ['Wallet SOL', units(read.balance)],
+              ['Received · SOL', units(read.received)],
+              [
+                'Finalized transfer',
+                out('https://solscan.io/tx/' + read.fundingSig, 'Slot ' + read.fundingSlot),
+              ],
+            ]
+          : [
+              ['Fee source', read.mode === 'direct' ? 'Wallet-wide' : 'This mint only'],
+              ['Recipient', addr(read.creator)],
+              ['Wallet SOL', units(read.balance)],
+              ['Estimated fees · SOL', units(read.fees)],
+            ]
       if (read.complete)
         values.push(
           ['Token balance', units(read.inventory, read.decimals)],
@@ -1536,7 +1565,7 @@ function automationEvents() {
       readout.innerHTML +=
         entries(values) +
         '<p class="caption">Only the displayed recipient can sign this plan. Review the full addresses before enabling the runner.</p>'
-      if (read.fees > 0n)
+      if (read.mode !== 'funded' && read.fees > 0n)
         readout.innerHTML +=
           btn('claim-mint', read.mode === 'sole' ? 'Review mint fee claim' : 'Review wallet-wide claim') +
           '<p class="caption">Manual claim only. It does not launch the runner or add liquidity.</p>'
@@ -1554,18 +1583,23 @@ function automationEvents() {
       }
     }
   }
-  box.oninput = () => {
-    request++
-    stop()
-    form.elements.walletWide.checked = false
-    busy = false
-    inspect.disabled = false
-    snapshot = null
-    readout.textContent = ''
-    result.textContent = ''
-    status.textContent = 'Read only · Monitoring off'
-    view()
-  }
+  source.onchange =
+    owner.oninput =
+    sig.oninput =
+    box.oninput =
+      () => {
+        $('#auto-funding').hidden = source.value !== 'funded'
+        request++
+        stop()
+        form.elements.walletWide.checked = false
+        busy = false
+        inspect.disabled = false
+        snapshot = null
+        readout.textContent = ''
+        result.textContent = ''
+        status.textContent = 'Read only · Monitoring off'
+        view()
+      }
   form.oninput = () => {
     result.textContent = ''
     view()

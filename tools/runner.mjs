@@ -3,28 +3,14 @@ import { readFileSync, statSync, realpathSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
-import { build } from 'esbuild'
+import { createInterface } from 'node:readline'
+import { sdk, network } from './rpc.mjs'
 import { Keypair } from '@solana/web3.js'
-import { policy, mainnet, printable } from '../src/automation.js'
+import { policy, printable } from '../src/automation.js'
 import { policyId, ledger, cycle } from './auto-engine.mjs'
-import { rpcUrl } from '../src/records.js'
 const root = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'))
 const [cmd, file, approval] = process.argv.slice(2)
-const url = process.env.ENZYMEMM_RPC || rpcUrl
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
-async function network(method, params = []) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: 1, jsonrpc: '2.0', method, params }),
-    signal: AbortSignal.timeout(18000),
-  })
-  if (!res.ok) throw Error('RPC HTTP ' + res.status)
-  const data = await res.json()
-  if (data.error || !('result' in data)) throw Error('RPC failed: ' + method)
-  return data.result
-}
 async function finalized(job) {
   const t = await network('getTransaction', [
     job.signature,
@@ -49,28 +35,19 @@ async function finalized(job) {
   }
 }
 async function adapter(p, live) {
-  if (new URL(url).protocol !== 'https:' || (await network('getGenesisHash')) !== mainnet)
-    throw Error('Expected a Solana mainnet HTTPS RPC.')
-  const bundle = await build({
-    absWorkingDir: root,
-    entryPoints: ['src/chain.js'],
-    platform: 'node',
-    bundle: true,
-    format: 'cjs',
-    write: false,
-    define: { ENZYME_RUNNER_RPC: JSON.stringify(url) },
-  })
-  const m = { exports: {} }
-  new Function('module', 'require', 'exports', '__filename', '__dirname', bundle.outputFiles[0].text)(
-    m,
-    createRequire(import.meta.url),
-    m.exports,
-    fileURLToPath(import.meta.url),
-    dirname(fileURLToPath(import.meta.url)),
+  const api = await sdk()
+  const local = process.env.ENZYMEMM_REVIEW === '1'
+  if (
+    live &&
+    local &&
+    (p.mode !== 'funded' ||
+      process.stdin.isTTY ||
+      process.platform !== 'win32' ||
+      process.env.ENZYMEMM_KEYPAIR)
   )
-  const api = m.exports
+    throw Error('Local review only supports funded plans from the desktop launcher.')
   let signer
-  if (live) {
+  if (live && !local) {
     const path = realpathSync(process.env.ENZYMEMM_KEYPAIR || '')
     if (
       path.startsWith(root + sep) ||
@@ -91,17 +68,36 @@ async function adapter(p, live) {
   }
   return {
     receipt: finalized,
-    read: () => api.automationRead(p.mint, p.creator),
+    read: () => api.automationRead(p.mint, p.creator, p.fundingSig),
     quote: api.automationQuote,
     claim: api.automationClaim,
     prepare: api.prepare,
     send: (tx, record) => {
-      if (!live || !signer) throw Error('Read-only session.')
+      if (!live || (!signer && !local)) throw Error('Read-only session.')
       return api.send(
         tx,
         {
           sign: async (t) => {
-            t.partialSign(signer)
+            if (local) {
+              const req = {
+                hash: policyId(p),
+                message: t.serializeMessage().toString('base64'),
+                fee: tx.fee,
+                delta: tx.delta,
+              }
+              process.stdout.write('REVIEW ' + JSON.stringify(req) + '\n')
+              const lines = createInterface({ input: process.stdin, terminal: false })
+              try {
+                for await (const line of lines) {
+                  if (!line.startsWith('SIGNATURE ')) throw Error('Review canceled.')
+                  t.addSignature(t.feePayer, Buffer.from(line.slice(10), 'base64'))
+                  break
+                }
+              } finally {
+                lines.close()
+                process.stdin.pause()
+              }
+            } else t.partialSign(signer)
             return t.serialize()
           },
         },
@@ -137,8 +133,8 @@ async function main() {
       return
     }
     if (!live) console.log(printable({ plan: p, id, state }))
-    if (live && (approval !== id || !process.env.ENZYMEMM_KEYPAIR))
-      throw Error('Live use requires the reviewed plan hash and ENZYMEMM_KEYPAIR.')
+    if (live && (approval !== id || (!process.env.ENZYMEMM_KEYPAIR && process.env.ENZYMEMM_REVIEW !== '1')))
+      throw Error('Live use requires the reviewed plan hash and an operator signer.')
     if (!state.pending && (p.expires <= Date.now() || p.expires > Date.now() + 31 * 86400000))
       throw Error('Choose a future expiry within 31 days.')
     const io = await adapter(p, live)
@@ -157,9 +153,9 @@ async function main() {
         )
           throw Error('Stopped before broadcast. Check the plan, balances and RPC before restarting.')
       }
-      if (!live) break
+      if (!live || (process.env.ENZYMEMM_REVIEW === '1' && !store.get().state.pending)) break
       const { state: next } = store.get()
-      if (!next.pending && (next.paused || p.expires <= Date.now())) break
+      if (!next.pending && (store.used() || next.paused || p.expires <= Date.now())) break
       await delay(next.pending ? 15000 : 60000)
     } while (live)
   } finally {

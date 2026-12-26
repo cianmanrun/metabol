@@ -9,3 +9,7 @@ test-results/
 *.sqlite*
 *.keypair.json
 runner-state/
+*.pem
+*.dpapi
+*plan.json
+monitor/

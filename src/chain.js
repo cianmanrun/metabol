@@ -25,6 +25,7 @@ import {
 } from '../node_modules/@pump-fun/pump-sdk/src/index.ts'
 import { PUMP_AMM_SDK as amm } from '../node_modules/@pump-fun/pump-sdk/src/swap/offlinePumpAmm.ts'
 import { OnlinePumpAmmSdk } from '../node_modules/@pump-fun/pump-sdk/src/swap/onlinePumpAmm.ts'
+import { funding } from './funding.js'
 import { noop, registry, rpcUrl, marker, policies, amount, units, rpc } from './records.js'
 import BN from 'bn.js'
 import bs58 from 'bs58'
@@ -234,16 +235,19 @@ export async function send(prepared, wallet, onSigned) {
 
 export const creatorAddress = (address) => creatorVaultPda(key(address)).toString()
 
-export async function automationRead(mint, address) {
+export async function automationRead(mint, address, fundingSig = null) {
   const c = await curve(mint)
   if (!c) throw Error('This mint has no Pump bonding curve.')
   if (c.sol === null) throw Error('Automation supports only SOL quotes.')
-  const source = await feeSource(mint, c)
+  const manual = fundingSig !== null
+  if (manual && (!address || !PublicKey.isOnCurve(key(address))))
+    throw Error('Enter the operator wallet address.')
+  const source = manual ? { recipient: address, mode: 'funded' } : await feeSource(mint, c)
   if (address && address !== source.recipient) throw Error('Fee recipient changed. Review the plan again.')
   const user = key(source.recipient)
   const [lamports, fees, wrapped] = await Promise.all([
     conn.getBalance(user, 'finalized'),
-    vault(c.creator),
+    manual ? '0' : vault(c.creator),
     conn.getAccountInfo(getAssociatedTokenAddressSync(NATIVE_MINT, user), 'confirmed'),
   ])
   if (!Number.isSafeInteger(lamports)) throw Error('Wallet balance cannot be represented exactly.')
@@ -259,6 +263,7 @@ export async function automationRead(mint, address) {
     fees: fees === '0' ? 0n : amount(fees),
     wrapped: !!wrapped,
   }
+  if (manual && fundingSig !== '') Object.assign(result, await funding(address, fundingSig))
   if (source.mode === 'sole') result.fees += BigInt(c.pendingFee)
   if (!result.complete) return result
   const state = await poolInfo(mint, source.recipient)
