@@ -14,6 +14,7 @@ import {
   createBurnCheckedInstruction,
 } from '@solana/spl-token'
 import {
+  creatorVaultPda,
   PUMP_SDK,
   OnlinePumpSdk,
   canonicalPumpPoolPda,
@@ -223,3 +224,5 @@ export async function send(prepared, wallet, onSigned) {
   }
   throw Error('Confirmation pending. Check the transaction before retrying.')
 }
+
+export const creatorAddress = (address) => creatorVaultPda(key(address)).toString()

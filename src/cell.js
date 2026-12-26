@@ -3,19 +3,19 @@
 const { sin, cos, PI, sqrt, atan2, abs, min, max, floor } = Math,
   T = PI * 2
 const pigments = [
-  '#fff9e5',
-  '#f9ecc5',
-  '#f8dc99',
-  '#f5ce6f',
-  '#eeb438',
-  '#d59819',
-  '#bf8112',
-  '#986211',
-  '#694413',
-  '#543417',
-  '#3e2a15',
-  '#291e10',
-  '#1c170e',
+  '#edf7f1',
+  '#d7ecdc',
+  '#afd9bb',
+  '#8bc59d',
+  '#64a37b',
+  '#558868',
+  '#397c53',
+  '#2c6344',
+  '#1f5035',
+  '#1b432b',
+  '#103621',
+  '#102919',
+  '#0c1c12',
 ]
 const glyphs = '·.:+*xo%#@✳'
 let atlas
@@ -207,24 +207,24 @@ export function cell(canvas, health = 1, phase = 0) {
         c.lineTo(202 * cos(a) * r, 160 * sin(a) * r)
       }
       if (f === 1.011) {
-        c.fillStyle = '#fff1bf'
+        c.fillStyle = '#d3ebdc'
         c.fill()
       }
       if (f === 0.93) {
-        c.fillStyle = '#fffaec'
+        c.fillStyle = '#f2f9f4'
         c.fill()
       }
       c.lineWidth = f === 1.011 ? 1.6 : 0.9
-      c.strokeStyle = f > 1 ? '#37290f' : '#c39122'
+      c.strokeStyle = f > 1 ? '#1b2b21' : '#54916a'
       c.stroke()
     }
     for (const [j, [x, y, z]] of clouds.entries()) {
       if (j >= 4 + health * 8) break
       c.beginPath()
       c.arc(x, y, 44 * z, 0, T)
-      c.fillStyle = j === 0 ? '#ecb339' : '#f7da8d'
+      c.fillStyle = j === 0 ? '#70b589' : '#aed6bc'
       c.fill()
-      c.strokeStyle = '#6a4a18'
+      c.strokeStyle = '#31513d'
       c.lineWidth = 1.7
       c.stroke()
     }

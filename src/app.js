@@ -1,7 +1,11 @@
+import { types, bands, stage, cost, runway, make, step, verify, validStudy, totals } from './model.js'
+import { coverageBands, coverage, policyFor, summary, rankRows } from './metrics.js'
 import { icon, esc } from './ui.js'
 import { getWallets } from '@wallet-standard/app'
 import { cell } from './cell.js'
 import {
+  vaultChanges,
+  amount,
   address,
   policies,
   registry,
@@ -9,7 +13,6 @@ import {
   listings,
   json,
   pairFor,
-  sol,
   units,
   candles,
   rpc,
@@ -27,6 +30,7 @@ const nav = {
   fees: 'Creator fees',
   liquidity: 'Liquidity',
   activity: 'Activity',
+  analytics: 'Analytics',
   guide: 'How it works',
 }
 const chain = () => import('./chain.js')
@@ -88,7 +92,7 @@ function error(e) {
 }
 function download(name, data) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
   a.download = name + '.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
@@ -96,7 +100,7 @@ function download(name, data) {
 function header() {
   $('header').classList.remove('open')
   $('header').innerHTML =
-    `<div class="bar"><a class="brand" href="#/"><img src="mark.svg" width="21" height="21" alt="">metabol</a><nav aria-label="Main">${Object.entries(
+    `<div class="bar"><a class="brand" href="#/"><img src="metabol.png" width="21" height="21" alt="">metabol</a><nav aria-label="Main">${Object.entries(
       nav,
     )
       .map(
@@ -137,22 +141,493 @@ async function settings() {
     official = x.mint
     handle = x.x
     settingsView()
-    if (changed && page === 'home') marketData(official || sol)
+    if (changed && page === 'home') {
+      focusMode = official ? 'market' : 'budget'
+      renderOverview()
+    }
   } catch {
   } finally {
     fetching = false
   }
 }
+let inputs = { held: '', spend: '' },
+  browseAt = 0,
+  lastIndex = [],
+  feeRows = [],
+  vaultKey = '',
+  vaultBefore,
+  feeSource = '',
+  vaultBusy = false
+const extra = {
+  ecosystem: 'Ecosystem',
+  survival: 'Survival rankings',
+  research: 'Strategy research',
+  metabolism: 'Fee ledger',
+}
 function sidebar() {
   $('#margin').innerHTML =
     `<section><h3>Get started</h3>${route('launch', 'Launch a token')}${route('market', 'Browse the market')}${route('fees', 'Check creator fees')}${route('liquidity', 'Manage liquidity')}</section>
+ <section><h3>Current reading <small>Reserve</small></h3><div id="reading"></div>${btn('calculate', 'Calculate runway', 'aslink')}</section>
+ <section><h3>Reserve levels</h3><div class="rungs">${coverageBands.map(([label], i) => `<button data-act="band:${i}"><i></i><span>${label}</span><small>${['120h +', '72–120h', '24–72h', '0–24h', '0h'][i]}</small></button>`).join('')}</div><div class="coverage">Reserve health <b id="health"></b></div><div class="muted">Measured against 120 hours of expenses.</div></section>
+ <section id="side-plan"></section>
+ <section><h3>Appendices</h3>${route('metabolism', 'I.    Creator fee ledger')}${route('market', 'II.   Token directory')}${route('ecosystem', 'III.  Ecosystem statistics')}${route('survival', 'IV.   Survival rankings')}${route('research', 'V.    Strategies & experiments')}${route('guide', 'VI.   Methods & workflow')}</section>
+ <section><h3>Browse tokens</h3><div id="browse"></div></section>
+ <section><h3>Verification &amp; files</h3>${btn('verify-jump', 'Verify a launch', 'aslink')}${btn('print', 'Print / save as PDF', 'aslink')}${btn('report-json', 'Download report (JSON)', 'aslink')}${btn('report-csv', 'Download launches (CSV)', 'aslink')}${btn('cite', 'Cite this report', 'aslink')}${btn('experiments', 'Open private study', 'aslink')}${out('https://solscan.io/account/' + registry, 'Public launch index')}${out(git, 'Source code on GitHub')}</section>
+ <section><h3>Record totals</h3><div id="record-counts"></div></section>
  <section><h3>Official token</h3><div id="contract"></div></section>
- <section><h3>Wallet</h3><div id="funds">${wallet ? addr(wallet.address) : 'Connect to view your SOL and creator fees.'}</div>${btn('wallet', wallet ? 'Manage wallet' : 'Connect wallet', 'aslink')}</section>
- <section><h3>Market making</h3><div class="workflow"><p><b>01 · Launch</b> Create a token paired with SOL on pump.fun.</p><p><b>02 · Collect</b> Claim eligible creator fees into your wallet.</p><p><b>03 · Provide liquidity</b> After graduation, deposit tokens and SOL in the pool.</p><p><b>04 · Adjust</b> Hold more SOL back when trading slows.</p></div>${route('guide', 'Read the full process')}</section>
- <section><h3>Verify on Solana</h3>${out('https://solscan.io/account/' + registry, 'Public launch index')}${route('activity', 'Transaction records')}${out(git, 'Source code on GitHub')}${btn('print', 'Print / save as PDF', 'aslink')}</section>`
+ <section><h3>Wallet</h3><div id="funds">${wallet ? addr(wallet.address) : 'Connect to view your SOL and creator fees.'}</div>${btn('wallet', wallet ? 'Manage wallet' : 'Connect wallet', 'aslink')}</section>`
   settingsView()
+  updateBudget()
+  showIndex()
   if (wallet) balances()
 }
+function showReading() {
+  const result = coverage(inputs.held, inputs.spend)
+  const stage = result ? coverageBands[result.index][0] : 'Not calculated'
+  $('#reading').innerHTML =
+    `<div class="reading">${result ? result.label : 'Enter costs'}</div><div class="muted">Runway without new fees · your inputs</div>${entries(
+      [
+        ['Strategy', policies[chosen][0]],
+        ['Reserve', result ? esc(inputs.held) + ' SOL' : '—'],
+        ['Hourly cost', result ? esc(inputs.spend) + ' SOL' : '—'],
+        ['Stage', stage],
+      ],
+    )}`
+  document.querySelectorAll('.rungs button').forEach((row, i) => {
+    row.classList.toggle('now', result?.index === i)
+    row.classList.toggle('lit', !!result && result.index <= i)
+  })
+  $('#health').textContent = result ? result.health + '%' : '—'
+}
+function showIndex() {
+  const ok = indexState === 'ready',
+    list = ok ? marketRows : lastIndex,
+    available = ok || list.length > 0
+  const r = summary(list)
+  const active = list.findIndex((x) => x.mint === id)
+  if (active !== -1 && page === 'token') browseAt = active
+  if (browseAt >= list.length) browseAt = 0
+  const t = list[browseAt]
+  $('#browse').innerHTML = t
+    ? `<div class="browse">${route('token/' + t.mint + '/' + t.sig, t.name + ' · ' + t.symbol)}<span>${browseAt + 1} of ${list.length}</span></div>${list.length > 1 ? '<div class="row">' + btn('prev-token', '‹ Previous', 'aslink') + btn('next-token', 'Next ›', 'aslink') + '</div>' : ''}`
+    : ok
+      ? 'No confirmed launches yet. ' + route('market', 'View market')
+      : indexState === 'error'
+        ? 'Index unavailable. ' + route('market', 'Retry')
+        : 'Reading Solana…'
+  $('#record-counts').innerHTML =
+    entries([
+      ['Launches', available ? r.count : '—'],
+      ['Creators', available ? r.creators : '—'],
+      ['Last 24 hours', available ? r.day : '—'],
+      ['Budget plans used', available ? r.plans : '—'],
+      ['Local receipts', saved().length],
+    ]) +
+    '<div class="muted">Loaded records only' +
+    (available && !ok ? ' · last read' : '') +
+    '</div>'
+}
+function dataFile(name, rows) {
+  const clean = (v) => {
+    const s = String(v ?? '')
+    return '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
+  }
+  const url = URL.createObjectURL(
+    new Blob([rows.map((r) => r.map(clean).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+  )
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name + '.csv'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 500)
+}
+function reportRows() {
+  return indexState === 'ready' ? marketRows : lastIndex
+}
+function cite() {
+  const text =
+    '@misc{metabol,\n  title = {Metabol: Market making with creator fees},\n  author = {{Metabol}},\n  url = {https://cianmanrun.github.io/metabol/},\n  note = {Accessed ' +
+    new Date().toISOString().slice(0, 10) +
+    ' UTC}\n}'
+  show(
+    'Cite this report',
+    '<p>Metabol. Market making with creator fees. Solana launch index.</p><code style="white-space:pre-wrap">' +
+      esc(text) +
+      '</code><p><a download="metabol.bib" href="data:text/plain;charset=utf-8,' +
+      encodeURIComponent(text) +
+      '">Download BibTeX</a></p>',
+  )
+}
+function goTo(path, selector) {
+  const focus = () => {
+    const el = $(selector)
+    if (el) {
+      el.scrollIntoView({ block: 'center' })
+      el.focus({ preventScroll: true })
+    }
+  }
+  if (page === path) focus()
+  else {
+    window.addEventListener('hashchange', focus, { once: true })
+    location.hash = '/' + (path === 'home' ? '' : path)
+  }
+}
+function hydrateReserve() {
+  if (!$('#held')) return
+  for (const k of ['held', 'spend']) {
+    const box = $('#' + k)
+    box.value = inputs[k]
+    box.oninput = measure
+  }
+  if (inputs.held || inputs.spend) measure()
+}
+function ecosystem() {
+  return (
+    title(
+      'Ecosystem',
+      'See which fee plans creators chose and how trading liquidity is distributed across Metabol launches.',
+      route('survival', 'View rankings', 'button'),
+    ) +
+    `<p class="record" id="index-label"></p><div class="stats" id="index-stats"></div><div class="split cohort"><section><div class="section"><h2>Liquidity distribution</h2></div><div id="habitat"></div><p class="caption"><i>Fig. 1.</i> Each circle opens one launch. Size scales with the square root of its leading pool’s USD liquidity. Unpriced tokens are listed separately.</p></section><section><div class="section"><h2>Plans in use</h2></div><div id="mix"></div><h2>Market coverage</h2><div id="depth"></div></section></div>
+ <div class="section"><h2>Token directory</h2>${route('analytics', 'Full analytics')}</div><div id="latest">Reading Solana…</div><div id="older"></div>
+ <div class="methods"><div><h2>How to read this map</h2><p>Pool liquidity is the value available to traders. A project’s reserve is SOL it sets aside for costs. Liquidity cannot tell you how many hours of reserve remain.</p></div><div><h2>Scope</h2><p>These figures cover confirmed, loaded launches. One creator can launch several tokens. Each token contributes at most one pool. Market data is read from DEX Screener.</p></div></div>`
+  )
+}
+function survival() {
+  return (
+    title(
+      'Survival rankings',
+      'Compare launch age and observed market depth. To measure operating runway, enter your own reserve and cost below.',
+      route('ecosystem', 'Ecosystem', 'button'),
+    ) +
+    `
+ <p class="record" id="index-label"></p><div class="stats" id="index-stats"></div>
+ <div class="section table-controls"><h2>Public records</h2><div class="row"><select id="rank" aria-label="Sort rankings"><option value="oldest">Oldest first</option><option value="liquidity">Pool liquidity</option><option value="volume">24h volume</option><option value="cap">Market cap</option></select>${btn('rank-csv', 'Export rankings', 'aslink')}</div></div>
+ <div id="latest">Reading the index…</div><div id="older"></div><p class="caption">A mint’s age starts at its creation slot. Age alone cannot establish that a project still trades or has enough funds to operate.</p>
+ ${reserveTool()}
+ <section class="notes"><h2>Compare operating runway</h2><p>Save a named reading to compare reserves using your own costs. These private readings are kept in memory until you close or refresh the page. They never enter the public rankings.</p><div class="row"><input id="record-name" maxlength="40" placeholder="Project name" aria-label="Project name">${btn('save-reading', 'Add reading', 'primary')}${btn('clear-readings', 'Clear readings')}</div><div id="readings"></div></section>`
+  )
+}
+let readings = []
+function showReadings() {
+  $('#readings').innerHTML = readings.length
+    ? '<div class="table"><table><thead><tr><th>Project</th><th>Reserve · SOL</th><th>Cost · SOL/h</th><th>Runway</th><th>Stage</th></tr></thead><tbody>' +
+      readings
+        .sort((a, b) => Number(b.held) / Number(b.spend) - Number(a.held) / Number(a.spend))
+        .map(
+          (x) =>
+            `<tr><td>${esc(x.name)}</td><td>${esc(x.held)}</td><td>${esc(x.spend)}</td><td>${x.result.label}</td><td>${coverageBands[x.result.index][0]}</td></tr>`,
+        )
+        .join('') +
+      '</tbody></table></div>'
+    : notice('No private readings added.')
+}
+function study() {
+  return `<section class="notes" id="workbench" tabindex="-1"><div class="section"><h2>03 · What if trading stops?</h2>${btn('lab-info', 'Model assumptions', 'aslink')}</div>
+ <p>Set a starting reserve and cost in the calculator above, then start a private study. Add a fee or advance the clock without income. This model changes no wallet balances and cannot list a token.</p>
+ <div class="row">${btn('begin-study', 'Start from my inputs', 'primary')}<select id="lab-choose" aria-label="Saved studies"></select><label class="import-study">Import JSON<input type="file" id="load-study" accept="application/json,.json"></label></div>
+ <div id="lab-content"></div></section>`
+}
+let studies = [],
+  activeStudy,
+  historyFilter = 'all',
+  offset = 0,
+  horizon = 192
+try {
+  studies = JSON.parse(localStorage.getItem('metabol:private-studies:v1') || '[]')
+    .filter(validStudy)
+    .slice(-12)
+} catch {
+  studies = []
+}
+activeStudy = studies.at(-1)
+function addStudy(item) {
+  if (!validStudy(item)) throw Error('The study does not match a verified replay.')
+  if (studies.length >= 12) throw Error('Export and remove one study first. You can store up to 12.')
+  studies.push(item)
+  activeStudy = item
+  saveStudy()
+}
+function saveStudy() {
+  try {
+    localStorage.setItem('metabol:private-studies:v1', JSON.stringify(studies))
+  } catch {
+    notify('Only available in this tab. Export your study to keep a copy.')
+  }
+  offset = 0
+  drawStudy()
+}
+const studyMoney = (n) => units(n) + ' SOL'
+function drawStudy() {
+  if (!$('#lab-content')) return
+  const s = activeStudy,
+    menu = $('#lab-choose')
+  menu.hidden = !studies.length
+  menu.innerHTML = studies
+    .map(
+      (x, i) =>
+        `<option value="${i}" ${x === s ? 'selected' : ''}>${i + 1}. ${policies[x.type][0]} · ${studyMoney(x.initial)}</option>`,
+    )
+    .join('')
+  if (!s) {
+    $('#lab-content').innerHTML =
+      '<p class="caption">No private study selected. Market listings and wallet transactions are kept separate.</p>'
+    return
+  }
+  const t = totals(s)
+  $('#lab-content').innerHTML =
+    `<div class="section"><h2>${types[s.type].name} · ${policies[s.type][0]}</h2><span class="muted">Private study · Hour ${s.hour}</span></div>
+ <div class="stats">${stat('Reserve · SOL', units(s.balance)) + stat('Hourly spend · SOL', units(cost(s))) + stat('Estimated runway', runway(s).toFixed(1) + 'h') + stat('Stage', bands[stage(s)].label)}</div>
+ <div class="split cohort"><div><div class="section"><h2>Fee income</h2></div><div class="row"><input id="study-amount" inputmode="decimal" aria-label="Fee amount" placeholder="Fee in SOL">${btn('lab-add', 'Add fee')}</div><div class="section"><h2>Time without fees</h2></div><div class="row"><input id="study-hours" type="number" min="1" max="720" placeholder="Hours" aria-label="Hours without fees">${btn('lab-advance', 'Advance time')}</div><p class="caption">Fee entries do not advance time. Each elapsed hour deducts the stage-adjusted cost.</p></div>
+ <div><div class="section"><h2>Study totals</h2></div>${entries([
+   ['Starting reserve', studyMoney(s.initial)],
+   ['Base cost per hour', studyMoney(s.rate)],
+   ['Fee inputs', studyMoney(t.input)],
+   ['To reserve', studyMoney(t.reserve)],
+   ['Operating costs', studyMoney(t.spend)],
+   ['Liquidity budget', studyMoney(t.liquidity)],
+   ['Burn budget', studyMoney(t.burn)],
+ ])}</div></div>
+ <div class="section"><h2>Reserve over time</h2><small>By event · SOL</small></div><div id="study-plot"></div>
+ <div class="section table-controls"><h2>Event log</h2><div class="row"><select id="study-filter" aria-label="Select event type"><option value="all">All events</option><option value="in">Fees</option><option value="out">Expenses</option><option value="change">Stage changes</option></select>${btn('lab-check', 'Verify replay', 'aslink')}</div></div><div id="study-table"></div>
+ <div class="section"><h2>04 · Compare all strategies</h2></div><div class="split"><div><h3>No new income</h3><label>Hours without fees · <output id="lab-duration"></output><input type="range" min="0" max="720" id="lab-range" value="${horizon}"></label><p>Start from the current balance and compare how much remains after the same period.</p><div id="study-dry"></div></div><div><h3>Replay the same history</h3><p>Start from your initial reserve. Apply every fee and expense hour in the order you recorded them.</p><div id="study-replay"></div></div></div>
+ <div class="interactive row">${btn('study-json', 'Export study (JSON)')}${btn('study-csv', 'Download events (CSV)')}${btn('lab-reset', 'Reset events', 'aslink')}${btn('lab-remove', 'Remove study', 'aslink')}</div>`
+  $('#study-filter').value = historyFilter
+  $('#study-filter').onchange = (e) => {
+    historyFilter = e.target.value
+    offset = 0
+    studyEvents()
+  }
+  $('#lab-range').oninput = (e) => {
+    horizon = +e.target.value
+    stress()
+  }
+  studyEvents()
+  stress()
+  $('#study-replay').innerHTML = trials(
+    types.map((_, type) => {
+      const run = make({ ...s, type })
+      for (const e of s.events) step(run, e.input, e.tick)
+      return run
+    }),
+  )
+  const points = s.events.map((e) => e.after)
+  points.unshift(s.initial)
+  const top = Math.max(1, ...points)
+  const xy = points.map((v, i) => [10 + (i * 780) / Math.max(1, points.length - 1), 157 - (v / top) * 132])
+  const plot = $('#study-plot')
+  plot.innerHTML =
+    points.length < 2
+      ? notice('Add a fee or advance time to plot the reserve.')
+      : `<output></output><svg viewBox="0 0 800 170" role="slider" tabindex="0" aria-label="Study event" aria-valuemin="0" aria-valuemax="${points.length - 1}"><polygon points="10,157 ${xy.join(' ')} 790,157" fill="#dfede3"/><polyline points="${xy.join(' ')}" fill="none" stroke="#285638" stroke-width="2"/><circle fill="#18432e" r="5"/></svg>`
+  if (points.length > 1) {
+    let i = 0
+    const svg = plot.querySelector('svg'),
+      dot = svg.querySelector('circle')
+    const inspect = (k) => {
+      i = Math.max(0, Math.min(k, points.length - 1))
+      dot.setAttribute('cx', xy[i][0])
+      dot.setAttribute('cy', xy[i][1])
+      svg.setAttribute('aria-valuenow', i)
+      plot.querySelector('output').textContent =
+        'Event ' + i + ' · Hour ' + (s.events[i - 1]?.hour || 0) + ' · ' + studyMoney(points[i])
+    }
+    inspect(points.length - 1)
+    svg.onpointermove = (e) =>
+      inspect(
+        Math.round(
+          ((((e.clientX - svg.getBoundingClientRect().left) / svg.clientWidth) * 800 - 10) *
+            (points.length - 1)) /
+            780,
+        ),
+      )
+    svg.onkeydown = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        inspect(i + (e.key === 'ArrowLeft' ? -1 : 1))
+      }
+    }
+  }
+}
+function trials(runs) {
+  const top = Math.max(1, ...runs.map((x) => x.balance))
+  return runs
+    .map(
+      (x) =>
+        `<div class="trial"><div>${types[x.type].name}<span>${units(x.balance)} SOL · ${bands[stage(x)].label}</span></div><meter min="0" max="${top}" value="${x.balance}"></meter></div>`,
+    )
+    .join('')
+}
+function stress() {
+  $('#lab-duration').textContent = horizon + 'h'
+  $('#study-dry').innerHTML = trials(
+    types.map((_, type) => {
+      const x = make({ ...activeStudy, type, initial: activeStudy.balance })
+      for (let i = 0; i < horizon; i++) step(x)
+      return x
+    }),
+  )
+}
+function studyEvents() {
+  const s = activeStudy
+  const list = s.events
+    .map((e, i) => [e, i])
+    .filter(
+      ([e]) =>
+        historyFilter === 'all' ||
+        (historyFilter === 'in' && e.input) ||
+        (historyFilter === 'out' && e.spend) ||
+        (historyFilter === 'change' && stage(s, e.before) !== stage(s, e.after)),
+    )
+    .reverse()
+  $('#study-table').innerHTML = list.length
+    ? `<div class="table"><table><thead><tr><th>Event</th><th>Hour</th><th>Fee · SOL</th><th>Cost · SOL</th><th>Reserve · SOL</th><th>Stage</th></tr></thead><tbody>${list
+        .slice(offset, offset + 8)
+        .map(
+          ([e, i]) =>
+            `<tr><td>${btn('study-row:' + i, '#' + (i + 1), 'aslink')}</td><td>${e.hour}</td><td>${units(e.input)}</td><td>${units(e.spend)}</td><td>${units(e.after)}</td><td>${bands[stage(s, e.after)].label}</td></tr>`,
+        )
+        .join(
+          '',
+        )}</tbody></table></div><div class="pages">${offset ? btn('study-prev', 'Previous') : ''} ${Math.floor(offset / 8) + 1} / ${Math.ceil(list.length / 8)} ${offset + 8 < list.length ? btn('study-next', 'Next') : ''}</div>`
+    : notice('No matching events.')
+}
+function studyButtons() {
+  $('#lab-choose').onchange = (e) => {
+    activeStudy = studies[+e.target.value]
+    offset = 0
+    drawStudy()
+  }
+  $('#load-study').onchange = async (e) => {
+    const f = e.target.files[0]
+    if (!f) return
+    try {
+      if (f.size > 3000000) throw Error()
+      const x = JSON.parse(await f.text())
+      if (!validStudy(x)) throw Error()
+      const clean = make({ type: x.type, initial: x.initial, rate: x.rate })
+      for (const e of x.events) step(clean, e.input, e.tick)
+      addStudy(clean)
+    } catch {
+      notify('Import failed. Check study data and available space.')
+    } finally {
+      e.target.value = ''
+    }
+  }
+  drawStudy()
+}
+
+function research() {
+  return (
+    title(
+      'Strategy research',
+      'Compare the same creator fees across four plans. Use confirmed fee receipts or enter an amount you have already earned.',
+      route('metabolism', 'Read fee ledger', 'button'),
+    ) +
+    `
+ <div class="split cohort"><section id="plan-panel">${budgetChart()}</section><section class="study-text"><h2>01 · What changes?</h2><p>Reserve first keeps the most SOL on hand under normal conditions. Liquidity first puts the largest share toward a two-sided deposit. Steady keeps a fixed middle split.</p><p>Only Adaptive changes with reserve coverage. At exactly 72 hours it keeps 55%. Below that point it keeps 85% and reduces the suggested liquidity and burn budgets.</p><p>The tabs compare rules. Choosing a row does not change any previous launch.</p><div id="research-link"></div></section></div>
+ <section class="reserve-study"><div class="section"><h2>02 · Compare one claim</h2></div>
+ <p>Enter a SOL claim to see how many lamports each budget sets aside. This calculation never transfers funds.</p><div class="row"><input id="income" inputmode="decimal" aria-label="Creator fees in SOL" placeholder="Claimed SOL">${btn('use-claim', 'Use available fees')}${btn('use-ledger', 'Use vault inflows')}</div><div id="compare"></div></section>
+ ${reserveTool()}
+ ${study()}<div class="methods"><div><h2>05 · Review the assumptions</h2><p>Runway divides your designated reserve by your hourly expenses. It assumes a constant cost and no new income. Network fees, token price changes and liquidity withdrawals are not estimated.</p></div><div><h2>06 · Reproduce the calculation</h2><p>Convert each claim to integer lamports. Round liquidity and burn budgets down, then keep the remainder in reserve. Read the ${out(git + '/blob/main/src/metrics.js', 'calculation source')} or download the current report from the sidebar.</p></div></div>`
+  )
+}
+function compareClaim() {
+  if (!$('#compare')) return
+  $('#research-link').innerHTML = route(
+    'launch/' + chosen,
+    'Launch with ' + policies[chosen][0],
+    'button primary',
+  )
+  let n
+  try {
+    n = amount($('#income').value.trim())
+  } catch {
+    $('#compare').innerHTML = notice('Enter a positive SOL amount, up to nine decimal places.')
+    return
+  }
+  $('#compare').innerHTML =
+    '<div class="table"><table><thead><tr><th>Plan</th><th>Reserve · SOL</th><th>Liquidity · SOL</th><th>Burn budget · SOL</th></tr></thead><tbody>' +
+    policies
+      .map((_, i) => {
+        const [name, , l, b] = policyFor(i, protective),
+          lp = (n * BigInt(l)) / 100n,
+          burn = (n * BigInt(b)) / 100n
+        return `<tr class="${i === chosen ? 'highlight' : ''}"><td>${name}</td><td>${units(n - lp - burn)}</td><td>${units(lp)}</td><td>${units(burn)}</td></tr>`
+      })
+      .join('') +
+    '</tbody></table></div>'
+}
+function metabolism() {
+  return (
+    title(
+      'Creator fee ledger',
+      'Inspect SOL balance changes in a Pump creator vault. A single creator may receive fees from more than one token.',
+      route('fees', 'Claim fees', 'button primary'),
+    ) +
+    `
+ <div class="section"><h2>Read a public creator vault</h2></div>
+ <div class="row"><input id="creator" value="${esc(feeSource || wallet?.address || '')}" placeholder="Creator wallet address" aria-label="Creator public key">${btn('open-ledger', 'Read vault', 'primary')}${btn('my-vault', 'Use connected wallet')}</div>
+ <p class="caption">Read-only. This ledger covers the direct SOL vault on the bonding curve. PumpSwap’s wrapped SOL account is separate. A vault inflow may also include a direct transfer or account funding.</p><p id="vault-status" role="status"></p><div id="vault-metrics"></div>
+ <div class="section table-controls"><h2>Balance changes</h2><div class="row"><select id="flow" aria-label="Ledger direction"><option value="">All changes</option><option value="in">Inflows</option><option value="out">Outflows</option></select>${btn('vault-csv', 'Export CSV', 'aslink')}</div></div><div id="flow-list"></div><div id="vault-more"></div>
+ <div class="methods"><div><h2>How to verify a row</h2><p>Follow its signature to Solscan, find the vault under account changes, and compare the ending balance with the starting balance. Each change is measured in lamports, then divided by one billion to display SOL.</p></div><div><h2>How to use these amounts</h2><p>Outflows can include fee collection. Neither direction proves what the creator did with those funds. ${route('research', 'Compare budgets')} to see how a given amount could be allocated.</p></div></div>`
+  )
+}
+function visibleFlows() {
+  const f = $('#flow').value
+  return feeRows.filter((r) => !f || f === (r.delta > 0 ? 'in' : 'out'))
+}
+function ledgerView() {
+  const plus = feeRows.reduce((s, x) => s + BigInt(Math.max(x.delta, 0)), 0n),
+    minus = feeRows.reduce((s, x) => s - BigInt(Math.min(x.delta, 0)), 0n)
+  $('#vault-metrics').innerHTML = vaultKey
+    ? `<div class="stats">${stat('Vault inflows · SOL', units(plus)) + stat('Outflows · SOL', units(minus)) + stat('Net change · SOL', units(plus - minus)) + stat('Changes loaded', feeRows.length)}</div><p>Creator ${addr(feeSource)} &nbsp; / &nbsp; Vault ${addr(vaultKey)} &nbsp; / &nbsp; ${route('research', 'Compare budgets')}</p>`
+    : ''
+  const list = visibleFlows()
+  $('#flow-list').innerHTML = list.length
+    ? '<div class="table"><table><thead><tr><th>Time · UTC</th><th>Change · SOL</th><th>Ending SOL</th><th>Slot</th><th>Signature</th></tr></thead><tbody>' +
+      list
+        .map(
+          (r) =>
+            `<tr><td>${r.time ? when(r.time) : 'Unknown'}</td><td>${r.delta > 0 ? '+' : ''}${units(r.delta)}</td><td>${units(r.after)}</td><td>${r.slot}</td><td>${txlink(r.sig)}</td></tr>`,
+        )
+        .join('') +
+      '</tbody></table></div>'
+    : notice(
+        vaultKey
+          ? 'No matching SOL changes in the loaded transactions.'
+          : 'Enter a creator address to load the ledger.',
+      )
+  $('#vault-more').innerHTML = vaultBefore ? btn('more-vault', 'Earlier transactions') : ''
+}
+async function loadLedger(more = false) {
+  if (vaultBusy) return
+  const creator = more ? feeSource : $('#creator').value.trim(),
+    box = $('#vault-status')
+  if (!address(creator)) {
+    box.textContent = 'Enter a valid creator wallet address.'
+    return
+  }
+  vaultBusy = true
+  box.textContent = 'Checking Solana vault transactions…'
+  try {
+    const k = (await chain()).creatorAddress(creator)
+    const data = await vaultChanges(k, more ? vaultBefore : undefined)
+    if (!box.isConnected) return
+    feeSource = creator
+    vaultKey = k
+    vaultBefore = data.next
+    feeRows = more ? [...feeRows, ...data.rows] : data.rows
+    box.textContent =
+      'Read ' + data.checked + ' transaction references. Totals cover loaded balance changes only.'
+    ledgerView()
+  } catch (e) {
+    box.textContent = 'Read failed. ' + (e.message || 'Retry later.')
+  } finally {
+    vaultBusy = false
+  }
+}
+
 const title = (t, desc, act = '') =>
   `<div class="title"><div><div class="record">Metabol &nbsp; / &nbsp; Solana mainnet</div><h1>${t}</h1><p>${desc}</p></div>${act}</div>`
 const plate =
@@ -177,15 +652,260 @@ function figures() {
    .join('')}</div></div>
  <div class="chartbody"><div class="chart" id="plot">Looking up trading pairs…</div></div><p class="caption" id="source"><i>Fig. 2.</i> Candle closes from GeckoTerminal.</p></div></section></div>`
 }
+const descriptions = [
+  'Keep the largest share in SOL. This leaves more of each claim available for future operating costs.',
+  'Keep nearly two thirds in SOL and set aside a quarter for matching liquidity.',
+  'Assign the largest liquidity share. You still need matching tokens to deposit into the pool.',
+  'Keep 55% in SOL at normal coverage. Below 72 hours of costs, the reserve share rises to 85%.',
+]
+let chosen = 3,
+  protective = false,
+  indexState = 'loading',
+  indexRead,
+  focusMode = 'budget'
 function home() {
   return `<div class="record">Metabol &nbsp; / &nbsp; Market making on Solana</div>
- <div class="intro"><div class="seal"><img src="mark.svg" alt="" width="78" height="78"></div><div><h1>Market making with creator fees</h1><div class="byline">Solana &nbsp; / &nbsp; pump.fun &nbsp; / &nbsp; PumpSwap</div><p class="question">When trading slows down, how much SOL should you keep in reserve?</p></div></div>
- <p class="abstract">Launch on pump.fun and earn creator fees when people trade. After your token graduates, pair some of that SOL with your tokens in PumpSwap. The pool lets people buy and sell against your deposit. Keep the rest in reserve so you can add liquidity later, even on quiet days.</p>
- <div class="interactive"><div class="row">${route('launch', 'Launch a token', 'button primary')}${route('market', 'View market', 'button')}${route('guide', 'How it works')}</div><span class="muted">You approve each transaction.</span></div>
- <div id="market-label" class="record"></div>${figures()}
- <div class="lower"><section><div class="section"><h2>Latest launches</h2>${route('market', 'All tokens')}</div><div id="latest">Reading the launch index…</div></section>
- <section class="anatomy"><h2>Where the fees go</h2><div><b>Reserve</b><span>SOL you leave in your wallet for future use.</span></div><div><b>Liquidity</b><span>SOL plus matching tokens deposited into the trading pool.</span></div><div><b>Burn</b><span>Optional permanent removal of tokens you already own.</span></div><p>Metabol calculates a budget. You choose what to spend. No automatic orders or transfers.</p></section></div>`
+ <div class="intro"><div class="seal"><img src="metabol.png" alt="" width="78" height="78"></div><div><h1>Metabol: Market making with creator fees</h1><div class="byline">${route('market', 'Token market')} &nbsp; / &nbsp; ${route('analytics', 'Launch analytics')} &nbsp; / &nbsp; ${route('guide', 'How it works')}</div><p class="question">How long can a token keep its market liquid after trading slows down?</p></div></div>
+ <p class="abstract"><b>The idea.</b> Trades generate creator fees. You can use some of that SOL to deepen your token’s market on PumpSwap and save the rest for quieter days. We call that balance a token’s metabolism. When reserves fall below three days of costs, Metabol’s adaptive plan raises the suggested reserve share from 55% to 85%.</p>
+ <div class="interactive"><div class="row">${route('launch', 'Launch a token', 'button primary')}${route('market', 'View market', 'button')}${route('fees', 'Check creator fees')}</div><span class="muted">You approve each transaction.</span></div>
+ <div id="home-data"></div>
+ <div class="project-links">${route('ecosystem', 'Ecosystem')}<span>/</span>${route('survival', 'Survival rankings')}<span>/</span>${route('research', 'Compare strategies')}<span>/</span>${route('metabolism', 'Creator fee ledger')}</div> <div class="lower home-columns">
+ <section><div class="section"><h2>How market making works</h2>${route('guide', 'Full guide')}</div>
+ <ol class="steps"><li><b>Launch on pump.fun.</b> Create a SOL-paired token and choose a public fee budget. Traders buy and sell on the bonding curve.</li>
+ <li><b>Claim creator fees.</b> Collect eligible SOL in your wallet. You can keep a reserve before the token graduates.</li>
+ <li><b>Supply the pool.</b> Once the curve graduates, deposit SOL and matching tokens into PumpSwap. You receive LP tokens for your share.</li>
+ <li><b>Manage your position.</b> The pool quotes both sides of each trade. You decide when to add or remove liquidity. A change in price can leave you with less of either asset.</li></ol></section>
+ <section><div class="section"><h2>Inside the fee budget</h2>${route('fees', 'View my fees')}</div>
+ <div class="destinations"><div><b>Reserve</b><span>SOL kept in your wallet to pay ongoing costs.</span></div><div><b>Liquidity</b><span>The SOL side of a deposit. Your token balance must cover the other side.</span></div><div><b>Burn</b><span>An optional budget for retiring tokens. A burn destroys tokens you hold and cannot be reversed.</span></div></div>
+ <p class="caption"><i>Control.</i> The launch records your chosen plan. Claims, deposits, withdrawals and burns each require your approval.</p>
+ <div class="row">${route('liquidity', 'Manage liquidity', 'button')}${route('activity', 'Verify a transaction')}</div></section></div>
+ <section class="notes lab-intro"><div><h2>What if trading stops?</h2><p>Compare how four strategies handle the same fees. Track the reserve hour by hour, stop income for up to 30 days, then replay the recovery.</p></div><div class="row">${btn('experiments', 'Run a reserve study', 'primary')}${route('research', 'Compare strategies')}</div></section>
+ <section class="home-log"><div class="section"><h2>Latest Metabol launches</h2>${route('market', 'View market')}</div><div id="latest">Reading the public index…</div>
+ <div class="row">${route('analytics', 'Compare projects')}${route('activity', 'Launch history')}${out('https://solscan.io/account/' + registry, 'Solana index')}</div></section>
+ ${reserveTool()}
+ <section class="notes"><h2>Reading the records</h2>
+ <details><summary>How do I check what a creator chose?</summary><p>Open a token in Market. Its receipt links to the mint, creator, budget and creation transaction. Paste a signature into ${route('activity', 'Activity')} to independently read it from Solana.</p></details>
+ <details><summary>Does a budget prove that tokens were burned or liquidity was added?</summary><p>No. It records the creator’s intention at launch. A completed burn or deposit has its own successful transaction. Check the mint, amounts and wallet changes in that receipt.</p></details>
+ <details><summary>Why might fees and volume move differently?</summary><p>Market volume belongs to a trading pair. Creator fees are read from the connected wallet’s eligible Pump vaults and can span multiple tokens. Claiming fees reduces that available balance.</p></details>
+ <details><summary>What happens before a pool exists?</summary><p>The token can trade on its pump.fun bonding curve. The token page shows the curve account and stage. A price chart needs an indexed trading pair and enough price history.</p></details></section>`
 }
+function budgetChart() {
+  return `<div class="section"><h2>Creator fee allocation</h2><div class="regimes"><button data-act="regime:0" aria-pressed="${!protective}">72h or more</button><button data-act="regime:1" aria-pressed="${protective}">Below 72h</button></div></div>
+ <div class="comparison"><div class="keyline"><span>Reserve</span><span>Liquidity</span><span>Burn</span></div>${policies
+   .map((_, i) => {
+     const [name, r, l, b] = policyFor(i, protective)
+     return `<button class="policy-row" data-act="policy:${i}" aria-pressed="${i === chosen}"><span>${name}</span><span class="budgetbar">${[r, l, b].map((n) => `<i style="width:${n}%"></i>`).join('')}</span><span class="nums">${r} / ${l} / ${b}</span></button>`
+   })
+   .join(
+     '',
+   )}<div id="policy-note" aria-live="polite"><b>${policies[chosen][0]}.</b> ${descriptions[chosen]}</div></div>
+ <p class="caption"><i>Fig. 2.</i> Select a plan. Compare its percentages above and below 72 hours of costs.</p>`
+}
+function updateBudget() {
+  const panel = $('#plan-panel')
+  if (panel && page === 'home') {
+    panel.innerHTML = budgetChart()
+    const [name, r, l, b] = policyFor(chosen, protective)
+    $('#activity-label').textContent = name
+    const labels = $('.plate .labels').querySelectorAll('text')
+    ;[r, l, b].forEach((n, i) => (labels[i].textContent = ['Reserve ', 'Pool ', 'Burn '][i] + n + '%'))
+    anim?.setHealth(r / 100)
+  }
+  if (page === 'research' && panel) {
+    panel.innerHTML = budgetChart()
+    compareClaim()
+  }
+  if ($('#plan-card'))
+    $('#plan-card').innerHTML =
+      '<h3>' +
+      types[chosen].name +
+      ' · ' +
+      policies[chosen][0] +
+      '</h3><p>' +
+      descriptions[chosen] +
+      '</p>' +
+      entries(
+        policyFor(chosen, protective)
+          .slice(1)
+          .map((v, i) => [['Reserve', 'Liquidity', 'Burn budget'][i], v + '%']),
+      )
+  showReading()
+  if ($('#side-plan')) {
+    const [name, r, l, b] = policyFor(chosen, protective)
+    $('#side-plan').innerHTML =
+      `<h3>Next fee allocation <small>${name}</small></h3><div class="allocation">${[r, l, b].map((n) => `<i style="width:${n}%"></i>`).join('')}</div><div class="splitkey">${['Reserve', 'Liquidity', 'Burn'].map((t, i) => `<span>${t}<b>${[r, l, b][i]}%</b></span>`).join('')}</div>${route('launch/' + chosen, 'Launch with this plan')}${route('fees/' + chosen, 'Apply to available fees')}`
+  }
+}
+function indexStats() {
+  const el = $('#index-stats')
+  if (!el) return
+  const { creators, day, count, plans } = summary(marketRows)
+  const value = (n) =>
+    indexState === 'ready' ? String(n) : indexState === 'loading' ? 'Reading…' : 'Unavailable'
+  if (page === 'home') {
+    el.innerHTML =
+      stat(nextPage ? 'Launches in view' : 'Confirmed launches', value(count)) +
+      stat('Fee strategies', String(policies.length)) +
+      stat('Adaptive threshold', '72 <em>hours</em>') +
+      stat('Metabol launch fee', '0 <em>SOL</em>')
+  } else
+    el.innerHTML =
+      stat('Confirmed launches', value(count)) +
+      stat('Unique creators', value(creators)) +
+      stat('Launched in 24h', value(day)) +
+      stat('Fee plans in use', value(plans) + ' <em>/ 4</em>')
+  $('#index-label').textContent =
+    indexState === 'ready'
+      ? (nextPage ? 'Metabol · Latest loaded records' : 'Metabol launch index') + ' · ' + when(indexRead)
+      : indexState === 'loading'
+        ? 'Metabol · Reading Solana launch records'
+        : 'Metabol · Launch index unavailable'
+}
+function renderOverview() {
+  if (page !== 'home') return
+  ++plotKey
+  ++chartSeq
+  liveMint = ''
+  activePair = null
+  anim?.stop()
+  zoom = 1
+  document.body.classList.remove('expanded')
+  const live = !!official && focusMode === 'market'
+  $('#home-data').innerHTML =
+    `<div class="overview-top"><div class="record" id="${live ? 'market-label' : 'index-label'}"></div>${official ? btn('switch-home', live ? 'Compare budgets' : 'Official token chart', 'aslink') : ''}</div>` +
+    (live
+      ? figures()
+      : `<div class="strip"><div id="index-stats" class="stats"></div></div>
+ <div class="experiment"><section class="specimen"><div class="section"><h2>Metabol’s fee model</h2><span class="muted" id="activity-label"></span></div>${plate()}<p class="caption"><i>Fig. 1.</i> The cell illustrates your fee budget. Its outline grows with the reserve share.</p></section><section id="plan-panel"></section></div>`)
+  anim = cell($('#organism'), 0)
+  if (live) {
+    marketData(official)
+    updateBudget()
+  } else {
+    $('#organism').setAttribute('aria-label', 'Illustration of the selected fee budget')
+    indexStats()
+    updateBudget()
+  }
+}
+function reserveTool() {
+  return `<section class="reserve-study"><div class="section"><h2>How long will my reserve last?</h2>${route('fees/3', 'Adaptive plan')}</div>
+ <div class="split"><div><p>Use the SOL you have set aside and your actual hourly expenses. Coverage measures how long those funds would last without new fees.</p>
+ <div class="fields"><label>Reserve · SOL<input id="held" inputmode="decimal" placeholder="Available SOL"></label><label>Hourly cost · SOL<input id="spend" inputmode="decimal" placeholder="Cost per hour"></label></div>
+ <div class="row">${btn('wallet-reserve', 'Use wallet balance')}${btn('clear-reserve', 'Clear', 'aslink')}</div>
+ <p class="caption">Your numbers stay in this tab. Wallet balance includes funds you may need for other purposes.</p></div>
+ <div><div class="reading" id="coverage-time" aria-live="polite">Reserve ÷ hourly cost</div>
+ <div id="coverage-list">${coverageBands.map(([label, limit]) => `<div><span>${label}</span><span>${limit}</span></div>`).join('')}</div>
+ <p id="coverage-guide">Only Adaptive changes its budget at the 72-hour threshold. The other levels help you interpret coverage.</p></div></div></section>`
+}
+function measure() {
+  inputs = { held: $('#held').value.trim(), spend: $('#spend').value.trim() }
+  const result = coverage(inputs.held, inputs.spend)
+  protective = !!result && result.index >= 2
+  updateBudget()
+  $('#coverage-time').textContent = result
+    ? result.label
+    : $('#held').value && $('#spend').value
+      ? 'Check both amounts'
+      : 'Reserve ÷ hourly cost'
+  $('#coverage-list')
+    .querySelectorAll('div')
+    .forEach((row, i) => row.classList.toggle('hit', result?.index === i))
+  $('#coverage-guide').textContent = result
+    ? coverageBands[result.index][2] +
+      ' Adaptive budget · ' +
+      policyFor(3, result.index >= 2)
+        .slice(1)
+        .join(' / ') +
+      '.'
+    : 'Only Adaptive changes its budget at the 72-hour threshold. The other levels help you interpret coverage.'
+}
+function analytics() {
+  return (
+    title(
+      'Launch analytics',
+      'Compare tokens created through Metabol. Each record links to its original Solana transaction.',
+      btn('reload', 'Refresh'),
+    ) +
+    `
+ <p class="record" id="index-label"></p><div class="stats" id="index-stats"></div>
+ <div class="split cohort"><section><div class="section"><h2>Budgets chosen at launch</h2></div><div id="mix"></div><p class="caption">Counts come from each launch instruction. Each bar shows the share of launches using that plan.</p></section>
+ <section><div class="section"><h2>Market coverage</h2></div><div id="depth"></div><p class="caption">Market figures use the highest-liquidity indexed pair per mint. A missing quote stays unavailable until the provider returns data.</p></section></div>
+ <div class="section table-controls"><h2>Project rankings</h2><div class="row"><select id="rank" aria-label="Rank projects"><option value="liquidity">Pool liquidity</option><option value="volume">24h volume</option><option value="cap">Market cap</option><option value="oldest">Oldest first</option></select>${btn('export', 'Download JSON', 'aslink')}</div></div>
+ <div id="latest">Reading the launch index…</div><div id="older"></div><div class="methods"><div><h2>What gets counted?</h2><p>We read successful Pump creation transactions with the Metabol budget tag. Each distinct mint counts once. One wallet can launch several tokens. A creator is a wallet, not a verified individual.</p></div><div><h2>How far back does this go?</h2><p>Each request scans up to 12 indexed transactions. Load earlier launches to extend the report. All figures and rankings use the same loaded records. Age measures time since launch, not solvency or continuous trading.</p></div></div>`
+  )
+}
+function drawReport() {
+  indexStats()
+  const ready = indexState === 'ready',
+    rows = marketRows,
+    indexed = rows.filter((x) => x.pair)
+  if ($('#mix')) {
+    $('#mix').innerHTML = policies
+      .map(([name], i) => {
+        const n = rows.filter((x) => x.plan === i).length,
+          percent = rows.length ? (100 * n) / rows.length : 0
+        return `<div class="mixrow"><b>${name}</b><span><i style="width:${percent}%"></i></span><small>${ready ? n : '—'}${rows.length ? ' · ' + percent.toFixed(0) + '%' : ''}</small></div>`
+      })
+      .join('')
+    const sum = (get) => {
+      const vals = indexed.map(get).filter(Number.isFinite)
+      return vals.length
+        ? money(
+            vals.reduce((a, b) => a + b, 0),
+            0,
+          ) +
+            ' (' +
+            vals.length +
+            ')'
+        : '—'
+    }
+    $('#depth').innerHTML = entries([
+      [
+        'Mints with a quote',
+        !ready ? '—' : rows.some((x) => !x.quoteRead) ? 'Checking…' : indexed.length + ' / ' + rows.length,
+      ],
+      ['Pool liquidity (pairs)', sum((x) => x.pair.liquidity?.usd)],
+      ['24h volume (pairs)', sum((x) => x.pair.volume?.h24)],
+      [
+        'Oldest launch',
+        rows.filter((x) => x.time).length
+          ? when(Math.min(...rows.map((x) => x.time || Infinity))).slice(0, 10)
+          : '—',
+      ],
+    ])
+  }
+  if (page === 'ecosystem') {
+    const rated = indexed.filter((x) => Number.isFinite(x.pair?.liquidity?.usd))
+    const max = Math.max(1, ...rated.map((x) => x.pair.liquidity.usd))
+    $('#habitat').innerHTML =
+      (rated.length
+        ? '<div class="habitat">' +
+          rated
+            .map(
+              (x) =>
+                `<a style="--r:${78 + Math.round(70 * Math.sqrt(x.pair.liquidity.usd / max))}px" href="#/token/${x.mint}/${x.sig}"><b>${esc(x.symbol)}</b><span>${money(x.pair.liquidity.usd, 0)}</span></a>`,
+            )
+            .join('') +
+          '</div>'
+        : notice(
+            rows.length
+              ? 'No priced pools in the loaded records.'
+              : 'The map fills as Metabol tokens launch and acquire liquidity.',
+          )) +
+      '<p class="muted">Without a liquidity reading · ' +
+      (rows.length - rated.length) +
+      '</p>'
+    renderRows()
+    return
+  }
+  const ordered = rankRows(rows, $('#rank').value)
+  $('#latest').innerHTML = !ready
+    ? notice('Reading the launch index…')
+    : !ordered.length
+      ? notice('No confirmed launches in these records.') + route('launch', 'Launch a token')
+      : `<div class="table"><table><thead><tr><th>Token</th><th>Age</th><th>Budget</th><th>Pool liquidity</th><th>24h volume</th><th>Market cap</th><th>Receipt</th></tr></thead><tbody>${ordered.map((x) => `<tr><td>${route('token/' + x.mint + '/' + x.sig, x.symbol)} · ${short(x.mint)}</td><td>${x.time ? Math.max(0, Math.floor((Date.now() / 1000 - x.time) / 86400)) + 'd' : '—'}</td><td>${policies[x.plan][0]}</td><td>${money(x.pair?.liquidity?.usd, 0)}</td><td>${money(x.pair?.volume?.h24, 0)}</td><td>${money(x.pair?.marketCap, 0)}</td><td>${txlink(x.sig)}</td></tr>`).join('')}</tbody></table></div>`
+}
+
 let activePair
 async function marketData(mint) {
   const tick = ++plotKey,
@@ -193,11 +913,7 @@ async function marketData(mint) {
   const fresh = liveMint !== mint
   liveMint = mint
   $('#market-label').textContent =
-    page === 'home'
-      ? mint === sol
-        ? 'SOL / USDC · Reference market on Raydium · External to Metabol'
-        : 'Official token · ' + mint
-      : 'Trading data · ' + mint
+    (page === 'home' ? 'Metabol · Official token · ' : 'Trading data · ') + mint
   if (fresh) {
     chartSeq++
     activePair = null
@@ -217,6 +933,8 @@ async function marketData(mint) {
       anim?.setHealth(0)
       $('#activity-label').textContent = 'Turnover unavailable'
       $('#stats').innerHTML = stat('Market data', 'No indexed pair')
+      $('#pair-title').textContent = 'Awaiting first indexed pair'
+      $('#source').innerHTML = pump(mint) + ' · ' + route('token/' + mint, 'Token details')
       $('#plot').innerHTML = notice('No indexed trading pair yet. Check the bonding curve on pump.fun.')
       return
     }
@@ -229,10 +947,7 @@ async function marketData(mint) {
       stat('Price · USD', money(p.priceUsd, 6)) +
       stat('24h volume', money(p.volume?.h24, 0)) +
       stat('Pool liquidity', money(p.liquidity?.usd, 0)) +
-      stat(
-        mint === sol ? '24h change' : 'Market cap',
-        mint === sol ? (p.priceChange?.h24 ?? '—') + '%' : money(p.marketCap, 0),
-      )
+      stat('Market cap', money(p.marketCap, 0))
     $('#pair-title').textContent = p.baseToken.symbol + ' / ' + p.quoteToken.symbol
     $('#source').innerHTML =
       `<i>Fig. 2.</i> USD closes · ${out('https://www.geckoterminal.com/solana/pools/' + p.pairAddress, 'GeckoTerminal')} · ${out('https://dexscreener.com/solana/' + p.pairAddress, 'DEX Screener')} · ${new Date().toISOString().slice(11, 19)} UTC`
@@ -266,7 +981,7 @@ async function plot() {
       hi = Math.max(...v),
       span = hi - min || 1
     const pts = v.map((n, i) => [10 + (435 * i) / (v.length - 1), 225 - (197 * (n - min)) / span])
-    el.innerHTML = `<output></output><svg viewBox="0 0 550 255" tabindex="0" role="slider" aria-label="USD close" aria-valuemin="0" aria-valuemax="${v.length - 1}">${[0, 0.25, 0.5, 0.75, 1].map((t) => `<path d="M10 ${225 - 197 * t}h435" stroke="#dacfb6" stroke-dasharray="2 4"/><text x="454" y="${229 - 197 * t}" font-size="11">${money(min + span * t, 5)}</text>`).join('')}<polygon points="10,225 ${pts.join(' ')} 445,225" fill="#ffecba" opacity=".58"/><polyline points="${pts.join(' ')}" stroke="#312511" stroke-width="1.7" fill="none"/><circle fill="#ce8100" r="4"/>${[0, 0.5, 1].map((t) => `<text x="${10 + t * 435}" y="246" text-anchor="${t === 0 ? 'start' : t === 1 ? 'end' : 'middle'}" font-size="11">${when(rows[Math.round(t * (v.length - 1))][0]).slice(5, 16)}</text>`).join('')}</svg>`
+    el.innerHTML = `<output></output><svg viewBox="0 0 550 255" tabindex="0" role="slider" aria-label="USD close" aria-valuemin="0" aria-valuemax="${v.length - 1}">${[0, 0.25, 0.5, 0.75, 1].map((t) => `<path d="M10 ${225 - 197 * t}h435" stroke="#c1cfc6" stroke-dasharray="2 4"/><text x="454" y="${229 - 197 * t}" font-size="11">${money(min + span * t, 5)}</text>`).join('')}<polygon points="10,225 ${pts.join(' ')} 445,225" fill="#cfead9" opacity=".58"/><polyline points="${pts.join(' ')}" stroke="#1b271f" stroke-width="1.7" fill="none"/><circle fill="#408e5c" r="4"/>${[0, 0.5, 1].map((t) => `<text x="${10 + t * 435}" y="246" text-anchor="${t === 0 ? 'start' : t === 1 ? 'end' : 'middle'}" font-size="11">${when(rows[Math.round(t * (v.length - 1))][0]).slice(5, 16)}</text>`).join('')}</svg>`
     let i = 0
     const svg = el.querySelector('svg')
     function set(n) {
@@ -305,7 +1020,7 @@ function market() {
       route('launch', 'Launch a token', 'button primary'),
     ) +
     `
- <div class="filters"><input id="search" type="search" aria-label="Find a token" placeholder="Name, ticker or mint"><select id="scope" aria-label="Filter launches"><option value="">All launches</option><option value="mine">My launches</option></select><select id="order" aria-label="Sort launches"><option value="slot">Newest first</option><option value="marketCap">Market cap</option><option value="volume">24h volume</option></select>${btn('reload', 'Refresh')}</div><div id="latest">Reading confirmed transactions…</div><div id="older"></div>
+ <div class="filters"><input id="search" type="search" aria-label="Find a token" placeholder="Name, ticker or mint"><select id="scope" aria-label="Filter launches"><option value="">All launches</option><option value="mine">My launches</option></select><select id="plan-filter" aria-label="Fee budget"><option value="">All budgets</option>${policies.map(([name], i) => `<option value="${i}">${name}</option>`).join('')}</select><select id="order" aria-label="Sort launches"><option value="slot">Newest first</option><option value="marketCap">Market cap</option><option value="volume">24h volume</option></select>${btn('reload', 'Refresh')}</div><div id="latest">Reading confirmed transactions…</div><div id="older"></div>
  <h2>Look up any Solana token</h2><p>External tokens open separately and stay out of the Metabol launch list.</p><form id="lookup" class="row"><input name="mint" placeholder="Paste a token address" required aria-label="Token mint"><button class="button">View token</button></form>`
   )
 }
@@ -322,6 +1037,7 @@ function renderRows() {
   const filtered = marketRows.filter(
     (x) =>
       (!mine || x.creator === wallet.address) &&
+      (!$('#plan-filter')?.value || x.plan === Number($('#plan-filter').value)) &&
       [x.name, x.symbol, x.mint].some((v) => v.toLowerCase().includes(q)),
   )
   const value = (x) =>
@@ -367,22 +1083,45 @@ async function loadRows(older = false) {
       : data.items
     nextPage = data.next
     if ($('#older')) $('#older').innerHTML = nextPage ? btn('older', 'Load earlier launches') : ''
-    if (page === 'activity') renderActivity()
-    else renderRows()
-    if (page === 'market' && data.items.length) {
+    indexState = 'ready'
+    indexRead = Math.floor(Date.now() / 1000)
+    lastIndex = marketRows
+    showIndex()
+    if (['analytics', 'survival', 'ecosystem'].includes(page)) drawReport()
+    else if (page === 'activity') renderActivity()
+    else {
+      renderRows()
+      indexStats()
+    }
+    if (['market', 'analytics', 'survival', 'ecosystem'].includes(page) && data.items.length) {
       const pairs = await json(
         'https://api.dexscreener.com/tokens/v1/solana/' + data.items.map((x) => x.mint).join(','),
       ).catch(() => [])
       if (version !== v || reading !== n) return
-      for (const item of data.items)
+      for (const item of data.items) {
+        item.quoteRead = true
         item.pair = pairs
           .filter((x) => x.baseToken.address === item.mint)
           .sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0]
-      renderRows()
+      }
+      lastIndex = marketRows
+      showIndex()
+      if (['analytics', 'survival', 'ecosystem'].includes(page)) drawReport()
+      else renderRows()
     }
   } catch (e) {
-    if (v === version && n === reading)
-      $('#latest').innerHTML = notice('The mainnet launch index could not be read.') + btn('reload', 'Retry')
+    if (v === version && n === reading) {
+      indexState = 'error'
+      showIndex()
+      indexStats()
+      if (page === 'analytics') {
+        $('#mix').textContent = 'Index unavailable'
+        $('#depth').textContent = 'Index unavailable'
+      }
+      if ($('#latest'))
+        $('#latest').innerHTML =
+          notice('The mainnet launch index could not be read.') + btn('reload', 'Retry')
+    }
   }
 }
 function activity() {
@@ -506,8 +1245,8 @@ function launch() {
  <p class="muted">Artwork is resized to a square. Two wallet messages publish the image and metadata to Arweave before the launch transaction. Uploaded files can remain public even if you cancel.</p></div>
  <label id="hosted" hidden>Metadata JSON URL<input name="uri" type="url" placeholder="https://" maxlength="200" disabled><small>Use publicly readable HTTPS metadata with the same name and ticker.</small></label>
  <h2>2. Choose a fee budget</h2>
- <label>Reserve / Liquidity / Burn (%)<select name="plan">${plans()}</select></label><p>This public plan suggests how to use creator fees. You keep control of the funds. Adaptive increases the reserve share when SOL covers less than 72 hours of expenses.</p></section>
- <section class="review"><h2>3. Review your launch</h2><div class="ident"><img id="art" src="mark.svg" width="55" height="55" alt=""><b id="namePreview">Your token</b></div>
+ <label>Reserve / Liquidity / Burn (%)<select name="plan">${plans(/^[0-3]$/.test(id) ? Number(id) : 3)}</select></label><p>This public plan suggests how to use creator fees. You keep control of the funds. Adaptive increases the reserve share when SOL covers less than 72 hours of expenses.</p><div id="plan-card"></div><details class="launch-costs"><summary>Optional reserve &amp; operating costs</summary><p class="muted">For your private calculation only. These values are not published or spent.</p>${reserveTool()}</details></section>
+ <section class="review"><h2>3. Review your launch</h2><div class="ident"><img id="art" src="metabol.png" width="55" height="55" alt=""><b id="namePreview">Your token</b></div>
  ${entries([
    ['Network', 'Solana mainnet'],
    ['Market', 'pump.fun · SOL'],
@@ -567,8 +1306,9 @@ function allocation() {
   if (!currentBalance || !$('#allocation')) return
   const i = +$('#budget').value,
     rate = Number($('#rate').value)
-  const [, r, l, b] =
-    i === 3 && rate > 0 && currentBalance.balance / 1e9 < rate * 72 ? ['Adaptive', 85, 10, 5] : policies[i]
+  protective = rate > 0 && currentBalance.balance / 1e9 < rate * 72
+  updateBudget()
+  const [, r, l, b] = policyFor(i, protective)
   const c = BigInt(
     currentBalance.claimable.replace('.', '').padEnd(currentBalance.claimable.split('.')[0].length + 9, '0'),
   )
@@ -684,6 +1424,8 @@ function picker() {
           if (p.publicKey?.toString() !== address) throw Error('Wallet changed. Reconnect.')
         }
         return {
+          vaultChanges,
+          amount,
           address,
           disconnect: () => p.disconnect(),
           sign: async (tx) => {
@@ -724,6 +1466,7 @@ function walletChange() {
   }
   header()
   sidebar()
+  if (page === 'metabolism' && wallet && !$('#creator').value) $('#creator').value = wallet.address
   if (page === 'launch') {
     $('#prepare').textContent = wallet ? 'Review launch' : 'Connect wallet'
     $('.review dl').children[3].querySelector('dd').innerHTML = wallet
@@ -764,7 +1507,7 @@ function launchEvents() {
     for (const el of $('#files').querySelectorAll('input,textarea')) el.disabled = url
     a.uri.disabled = !url
     a.uri.required = url
-    $('#art').src = url ? 'mark.svg' : artUrl || 'mark.svg'
+    $('#art').src = url ? 'metabol.png' : artUrl || 'metabol.png'
   }
   a.file.onchange = async () => {
     artwork = null
@@ -843,7 +1586,7 @@ async function launchAction(w, update) {
       a.uri.value = d.uri
       $('#mode').value = 'uri'
       $('#mode').onchange()
-      $('#art').src = artUrl || 'mark.svg'
+      $('#art').src = artUrl || 'metabol.png'
     }
   } else {
     if (!/^https:\/\//.test(d.uri) || Buffer.byteLength(d.uri) > 200)
@@ -963,16 +1706,15 @@ function render() {
   const [key = '', arg = '', sig = ''] = location.hash.replace(/^#\/?/, '').split('/')
   const aliases = {
     species: 'market',
-    ecosystem: 'market',
-    survival: 'market',
-    metabolism: 'activity',
-    research: 'guide',
+
     organism: 'home',
   }
-  page = Object.hasOwn(nav, key) ? key : aliases[key] || 'home'
+  page = Object.hasOwn(nav, key) || Object.hasOwn(extra, key) ? key : aliases[key] || 'home'
   if (key === 'token' && address(arg)) page = 'token'
   if (typeof page !== 'string') page = 'home'
   id = arg
+  if (['fees', 'launch'].includes(page) && /^[0-3]$/.test(id)) chosen = +id
+  if (['fees', 'launch'].includes(page) && !id) chosen = 3
   version++
   clearInterval(refresh)
   anim?.stop()
@@ -981,6 +1723,7 @@ function render() {
   liveMint = ''
   activePair = null
   marketRows = []
+  indexState = 'loading'
   nextPage = null
   artwork = null
   if (artUrl) URL.revokeObjectURL(artUrl)
@@ -988,37 +1731,86 @@ function render() {
   document.body.classList.remove('expanded')
   if (modal.open) modal.close()
   header()
-  document.title = 'Metabol · ' + (nav[page] || 'Token')
+  document.title = 'Metabol · ' + (nav[page] || extra[page] || 'Token')
   main.innerHTML =
     '<article class="' +
     (page === 'home' ? 'paper' : 'body') +
     '">' +
-    { home, market, fees, liquidity, launch, activity, guide, token }[page](arg) +
+    {
+      home,
+      market,
+      fees,
+      liquidity,
+      launch,
+      activity,
+      guide,
+      token,
+      analytics,
+      research,
+      survival,
+      ecosystem,
+      metabolism,
+    }[page](arg) +
     '</article>'
   sidebar()
   window.scrollTo(0, 0)
-  if ($('#organism')) {
+  if (page === 'home') {
+    focusMode = official ? 'market' : 'budget'
+    renderOverview()
+  } else if (page === 'token') {
     anim = cell($('#organism'), 0)
-    const reload = () => marketData(page === 'token' ? arg : official || sol)
-    reload()
-    refresh = setInterval(() => {
-      if (!document.hidden) reload()
-    }, 60000)
+    marketData(arg)
   }
-  if ($('#latest')) {
-    loadRows()
-    if (page !== 'home')
-      refresh = setInterval(() => {
-        if (!document.hidden && marketRows.length <= 12 && !nextPage) loadRows()
-      }, 30000)
+  hydrateReserve()
+  if (page === 'survival') showReadings()
+  if (page === 'research') {
+    $('#income').oninput = compareClaim
+    studyButtons()
+  }
+  if (page === 'metabolism') {
+    $('#flow').onchange = ledgerView
+    ledgerView()
+  }
+  if ($('#latest') || !indexRead || Date.now() / 1000 - indexRead > 60) loadRows()
+  else {
+    indexState = 'ready'
+    marketRows = lastIndex
+    showIndex()
+  }
+  if ($('#rank')) {
+    $('#rank').onchange = () => {
+      if (indexState === 'ready') drawReport()
+    }
+    indexStats()
+  }
+  if (page === 'home' || page === 'token' || $('#latest')) {
+    refresh = setInterval(
+      () => {
+        if (document.hidden) return
+        if (page === 'token') marketData(arg)
+        if (page === 'home' && official && focusMode === 'market') marketData(official)
+        if ($('#latest') && (page === 'home' || (marketRows.length <= 12 && !nextPage))) loadRows()
+      },
+      page === 'home' || page === 'token' ? 60000 : 30000,
+    )
   }
   if (page === 'market') {
-    for (const selector of ['#search', '#scope', '#order']) $(selector).oninput = renderRows
+    for (const selector of ['#search', '#scope', '#plan-filter', '#order']) $(selector).oninput = renderRows
   }
-  if (page === 'launch') launchEvents()
+  if (page === 'launch') {
+    launchEvents()
+    $('[name=plan]').onchange = (e) => {
+      chosen = +e.target.value
+      updateBudget()
+    }
+  }
   if (page === 'fees') {
     $('#rate').oninput = allocation
-    $('#budget').onchange = allocation
+    $('#budget').onchange = (e) => {
+      chosen = +e.target.value
+      updateBudget()
+      allocation()
+    }
   }
   if (page === 'activity') personal()
   if (page === 'token') tokenInfo(arg, sig)
@@ -1145,6 +1937,274 @@ document.addEventListener('click', async (e) => {
         }
         break
       }
+      case 'band': {
+        const [name, limit, detail] = coverageBands[Number(i)]
+        show(
+          name + ' · ' + limit,
+          '<p>' +
+            detail +
+            '</p><p>Reserve coverage equals SOL set aside divided by the hourly operating cost. These bands describe the estimate. Only the 72-hour boundary changes the adaptive fee plan.</p>' +
+            btn('calculate', 'Calculate runway', 'primary'),
+        )
+        break
+      }
+      case 'experiments':
+        goTo('research', '#workbench')
+        break
+      case 'calculate':
+        modal.close()
+        goTo($('#held') ? page : 'home', '#held')
+        break
+      case 'verify-jump':
+        goTo('activity', '#verify input')
+        break
+      case 'cite':
+        cite()
+        break
+      case 'prev-token':
+      case 'next-token': {
+        const list = reportRows()
+        if (list.length) {
+          browseAt = (browseAt + (a === 'prev-token' ? -1 : 1) + list.length) % list.length
+          const x = list[browseAt]
+          location.hash = '/token/' + x.mint + '/' + x.sig
+        }
+        break
+      }
+      case 'report-json':
+        download('metabol-report', {
+          asOf: indexRead || null,
+          source: registry,
+          scope: 'Loaded launches only',
+          plan: policyFor(chosen, protective),
+          launches: reportRows(),
+          vault: vaultKey || null,
+          changes: feeRows,
+        })
+        break
+      case 'report-csv':
+      case 'rank-csv': {
+        const rows = a === 'rank-csv' ? rankRows(marketRows, $('#rank').value) : reportRows()
+        dataFile('metabol-launches', [
+          [
+            'UTC',
+            'name',
+            'symbol',
+            'mint',
+            'creator',
+            'budget',
+            'slot',
+            'signature',
+            'liquidityUsd',
+            'volume24hUsd',
+            'marketCapUsd',
+          ],
+          ...rows.map((x) => [
+            x.time ? when(x.time) : '',
+            x.name,
+            x.symbol,
+            x.mint,
+            x.creator,
+            policies[x.plan][0],
+            x.slot,
+            x.sig,
+            x.pair?.liquidity?.usd,
+            x.pair?.volume?.h24,
+            x.pair?.marketCap,
+          ]),
+        ])
+        break
+      }
+      case 'open-ledger':
+        await loadLedger()
+        break
+      case 'my-vault':
+        if (!wallet) return picker()
+        $('#creator').value = wallet.address
+        await loadLedger()
+        break
+      case 'more-vault':
+        await loadLedger(true)
+        break
+      case 'vault-csv':
+        dataFile('metabol-vault', [
+          ['vault', 'slot', 'signature', 'beforeLamports', 'afterLamports', 'deltaLamports'],
+          ...visibleFlows().map((r) => [vaultKey, r.slot, r.sig, r.before, r.after, r.delta]),
+        ])
+        break
+      case 'use-claim':
+        if (!wallet) return picker()
+        if (!currentBalance || currentBalance.claimable === '0')
+          return notify('No available claim to compare.')
+        $('#income').value = currentBalance.claimable
+        compareClaim()
+        break
+      case 'use-ledger': {
+        const sum = feeRows.reduce((s, r) => s + BigInt(Math.max(r.delta, 0)), 0n)
+        if (!sum) {
+          show(
+            'No loaded inflows',
+            '<p>Read a creator vault to compare its SOL inflows. This can include funding other than trading fees.</p>' +
+              route('metabolism', 'Read vault'),
+          )
+          break
+        }
+        $('#income').value = units(sum)
+        compareClaim()
+        notify('Loaded vault inflows, including any direct transfers.')
+        break
+      }
+      case 'save-reading': {
+        const result = coverage(inputs.held, inputs.spend),
+          name = $('#record-name').value.trim()
+        if (!result || !name) return notify('Enter a name, reserve and positive hourly cost.')
+        readings.push({ name, ...inputs, result })
+        showReadings()
+        $('#record-name').value = ''
+        break
+      }
+      case 'clear-readings':
+        readings = []
+        showReadings()
+        break
+
+      case 'begin-study': {
+        const ok = coverage(inputs.held, inputs.spend)
+        if (!ok) {
+          $('#held').focus()
+          return notify('Enter your reserve and hourly cost first.')
+        }
+        const initial = Number(inputs.held) * 1e9,
+          rate = Number(inputs.spend) * 1e9
+        addStudy(make({ type: chosen, initial: Math.round(initial), rate: Math.round(rate) }))
+        break
+      }
+      case 'lab-info':
+        show(
+          'Model assumptions',
+          '<p>With no incoming fees, the study reduces hourly costs as coverage falls. Growth uses 100% of base cost, Balanced 85%, Defense 60%. Hibernation uses 25% for Tortoise, 35% for Ant, 12% for Bear and 40% for Octopus. The minimum nonzero spend is one lamport.</p><p>At zero reserve spending stops. A new fee can restart the study. The model does not control your wallet.</p>' +
+            out(git + '/blob/main/src/model.js', 'Read the model source'),
+        )
+        break
+      case 'lab-add':
+      case 'lab-advance': {
+        const s = activeStudy,
+          n = a === 'lab-add' ? 1 : Number($('#study-hours').value)
+        if (!Number.isInteger(n) || n < 1 || n > 720 || s.events.length + n > 10000)
+          throw Error('Use 1–720 hours and up to 10,000 events per study.')
+        const fee = a === 'lab-add' ? Number(amount($('#study-amount').value.trim())) : 0
+        if (s.initial + totals(s).input + fee > Number.MAX_SAFE_INTEGER / 100)
+          throw Error('Amount too large for this model.')
+        for (let j = 0; j < n; j++) step(s, fee, a === 'lab-advance')
+        saveStudy()
+        break
+      }
+      case 'lab-check':
+        show(
+          'Verify replay',
+          verify(activeStudy)
+            ? '<p>All ' +
+                activeStudy.events.length +
+                ' events match. Replaying fees and costs from the opening balance gives ' +
+                studyMoney(activeStudy.balance) +
+                '. This check only covers the private calculation.</p>'
+            : 'The replay does not match.',
+        )
+        break
+      case 'study-json':
+        download('metabol-study', activeStudy)
+        break
+      case 'study-csv':
+        dataFile('metabol-study', [
+          ['hour', 'input_lamports', 'opening', 'reserve', 'liquidity', 'burn', 'spend', 'closing'],
+          ...activeStudy.events.map((e) => [
+            e.hour,
+            e.input,
+            e.before,
+            e.reserve,
+            e.liquidity,
+            e.burn,
+            e.spend,
+            e.after,
+          ]),
+        ])
+        break
+      case 'study-row': {
+        const e = activeStudy.events[+i]
+        show(
+          'Study event #' + (+i + 1),
+          entries([
+            ['Opening balance', studyMoney(e.before)],
+            ['Fee', studyMoney(e.input)],
+            ['To reserve', studyMoney(e.reserve)],
+            ['Liquidity budget', studyMoney(e.liquidity)],
+            ['Burn budget', studyMoney(e.burn)],
+            ['Hourly cost', studyMoney(e.spend)],
+            ['Closing balance', studyMoney(e.after)],
+          ]),
+        )
+        break
+      }
+      case 'study-next':
+        offset += 8
+        studyEvents()
+        break
+      case 'study-prev':
+        offset = Math.max(0, offset - 8)
+        studyEvents()
+        break
+      case 'lab-reset':
+      case 'lab-remove': {
+        if (
+          !(await confirmDialog(
+            a === 'lab-reset' ? 'Reset this study?' : 'Remove this study?',
+            '<p>Only this private study is affected. This cannot be undone.</p>',
+            'Continue',
+          ))
+        )
+          break
+        const pos = studies.indexOf(activeStudy)
+        if (a === 'lab-reset') studies[pos] = activeStudy = make(activeStudy)
+        else {
+          studies.splice(pos, 1)
+          activeStudy = studies.at(-1)
+        }
+        saveStudy()
+        break
+      }
+
+      case 'switch-home':
+        focusMode = focusMode === 'budget' ? 'market' : 'budget'
+        renderOverview()
+        break
+      case 'policy':
+        chosen = Number(i)
+        updateBudget()
+        document.querySelector('[data-act="policy:' + i + '"]').focus({ preventScroll: true })
+        break
+      case 'regime':
+        protective = i === '1'
+        updateBudget()
+        document.querySelector('[data-act="regime:' + i + '"]').focus({ preventScroll: true })
+        break
+      case 'wallet-reserve': {
+        if (!wallet) {
+          picker()
+          break
+        }
+        const w = wallet,
+          box = $('#held')
+        const result = await rpc('getBalance', [w.address, { commitment: 'confirmed' }])
+        if (w === wallet && box.isConnected) {
+          box.value = units(result.value)
+          measure()
+        }
+        break
+      }
+      case 'clear-reserve':
+        $('#held').value = $('#spend').value = ''
+        measure()
+        break
       case 'reload':
         render()
         break

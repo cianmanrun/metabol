@@ -14,7 +14,20 @@ Metabol is a wallet-operated market-making interface for Solana token creators. 
 
 ## Data sources
 
-Solana RPC reads use PublicNode. Public endpoints can throttle or truncate history. For high traffic provision a production RPC gateway and set rpcUrl in src/records.js before rebuilding. Never put secret keys in the static bundle. Market data comes from DEX Screener. Charts use GeckoTerminal dollar closes. The home page explicitly labels a Raydium SOL/USDC benchmark until an official mint is configured. The illustration uses observed turnover. No price history is generated. Clients refresh the visible chart every minute. A listed token can lack a DEX pair until providers index its market.
+Solana RPC reads use PublicNode. Public endpoints can throttle or truncate history. For high traffic provision a production RPC gateway and set rpcUrl in src/records.js before rebuilding. Never put secret keys in the static bundle. Market data comes from DEX Screener. Charts use GeckoTerminal dollar closes. Before an official mint is configured the home page compares four fee budgets and reads only the Metabol launch index. Once the mint is published, the home page automatically shows its market and offers a switch back to the budget comparison. If an official pair is missing there is no substitute asset. The cell reflects the reserve percentage in budget view and observed turnover in price view. No price history is generated. Clients refresh the visible chart every minute. A listed token can lack a DEX pair until providers index its market.
+
+## Analytics and coverage
+
+The Analytics report counts wallets, launches, plans and projects launched within the last 24 hours among loaded records. Load earlier records for wider coverage. Rankings use the highest-liquidity indexed pair per mint, not unrelated benchmark markets. A missing quote does not contribute to the totals. Age is measured from the launch timestamp.
+
+The home coverage tool divides the SOL amount set aside by an hourly operating cost entered by the user. This calculation runs locally. It does not assume the entire wallet balance belongs to a token. Its five bands are descriptive. Only the 72-hour threshold affects the suggested adaptive split.
+
+## Reports and experiments
+
+- [Ecosystem](https://cianmanrun.github.io/metabol/#/ecosystem) groups confirmed launches by plan. [Analytics](https://cianmanrun.github.io/metabol/#/analytics) ranks the loaded markets.
+- [Survival](https://cianmanrun.github.io/metabol/#/survival) lets you compare the runway of saved reserve readings. These figures depend on your inputs and stay in this browser.
+- [Research](https://cianmanrun.github.io/metabol/#/research) compares four budgets with the same starting reserve, costs and fee events. Advance time without new fees, review individual steps, then export and reload the study as JSON. Studies are local calculations. They cannot publish tokens, change the public market or initiate transactions.
+- [Fee history](https://cianmanrun.github.io/metabol/#/metabolism) reads changes in a creator's direct SOL vault. A net balance change alone does not establish the lifetime revenue of an individual token. Follow the transaction links to inspect each change.
 
 ## Build and check
 

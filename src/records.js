@@ -9,8 +9,6 @@ export const policies = [
   ['Liquidity first', 50, 35, 15],
   ['Adaptive', 55, 30, 15],
 ]
-export const sol = 'So11111111111111111111111111111111111111112'
-export const benchmark = '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2'
 export function address(v) {
   try {
     return typeof v === 'string' && v.length <= 44 && bs58.decode(v).length === 32
@@ -107,7 +105,7 @@ export const receipt = async (sig) =>
   decode(
     await rpc('getTransaction', [
       sig,
-      { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 },
+      { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 1 },
     ]),
   )
 export async function listings(before) {
@@ -134,10 +132,7 @@ export async function listings(before) {
 }
 export async function pairFor(mint) {
   if (!address(mint)) throw Error('Enter a Solana token mint.')
-  const data =
-    mint === sol
-      ? (await json('https://api.dexscreener.com/latest/dex/pairs/solana/' + benchmark)).pairs
-      : await json('https://api.dexscreener.com/tokens/v1/solana/' + mint)
+  const data = await json('https://api.dexscreener.com/tokens/v1/solana/' + mint)
   return (
     (data || [])
       .filter((p) => p.baseToken.address === mint && address(p.pairAddress))
@@ -155,3 +150,48 @@ export async function candles(pair, n) {
   return r.data.attributes.ohlcv_list.reverse().filter((row) => Number.isFinite(row[4]))
 }
 export const marker = (plan) => 'Metabol:v1:' + plan
+
+export function balanceChange(t, key) {
+  if (!t?.meta || t.meta.err) return null
+  const k = [
+    ...t.transaction.message.accountKeys,
+    ...(t.meta.loadedAddresses?.writable || []),
+    ...(t.meta.loadedAddresses?.readonly || []),
+  ].indexOf(key)
+  if (k < 0) return null
+  const before = t.meta.preBalances[k],
+    after = t.meta.postBalances[k]
+  if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after))
+    throw Error('Balance is outside the exact range.')
+  return before === after
+    ? null
+    : {
+        time: t.blockTime,
+        sig: t.transaction.signatures[0],
+        slot: t.slot,
+        before,
+        after,
+        delta: after - before,
+      }
+}
+export async function vaultChanges(key, before) {
+  const refs = await rpc('getSignaturesForAddress', [key, { before, limit: 10, commitment: 'confirmed' }])
+  const rows = []
+  for (let i = 0; i < refs.length; i += 2) {
+    const part = await Promise.all(
+      refs
+        .slice(i, i + 2)
+        .filter((x) => !x.err)
+        .map(async (x) => {
+          const t = await rpc('getTransaction', [
+            x.signature,
+            { commitment: 'confirmed', encoding: 'json', maxSupportedTransactionVersion: 1 },
+          ])
+          if (!t) throw Error('RPC history incomplete. Try again.')
+          return balanceChange(t, key)
+        }),
+    )
+    rows.push(...part.filter(Boolean))
+  }
+  return { rows, checked: refs.length, next: refs.length === 10 ? refs.at(-1).signature : null }
+}
