@@ -1,3 +1,4 @@
+import { drawArea, reserveSeries, launchSeries } from './runway-chart.js'
 import { types, bands, stage, cost, runway, make, step, verify, validStudy, totals } from './model.js'
 import { coverageBands, coverage, policyFor, summary, rankRows } from './metrics.js'
 import { icon, esc } from './ui.js'
@@ -669,6 +670,7 @@ function home() {
  <p class="abstract"><b>The idea.</b> Trades generate creator fees. You can use some of that SOL to deepen your token’s market on PumpSwap and save the rest for quieter days. We call that balance a token’s metabolism. When reserves fall below three days of costs, Metabol’s adaptive plan raises the suggested reserve share from 55% to 85%.</p>
  <div class="interactive"><div class="row">${route('launch', 'Launch a token', 'button primary')}${route('market', 'View market', 'button')}${route('fees', 'Check creator fees')}</div><span class="muted">You approve each transaction.</span></div>
  <div id="home-data"></div>
+ <div class="split home-budget"><section id="plan-panel"></section>${reserveTool()}</div>
  <div class="project-links">${route('ecosystem', 'Ecosystem')}<span>/</span>${route('survival', 'Survival rankings')}<span>/</span>${route('research', 'Compare strategies')}<span>/</span>${route('metabolism', 'Creator fee ledger')}</div> <div class="lower home-columns">
  <section><div class="section"><h2>How market making works</h2>${route('guide', 'Full guide')}</div>
  <ol class="steps"><li><b>Launch on pump.fun.</b> Create a SOL-paired token and choose a public fee budget. Traders buy and sell on the bonding curve.</li>
@@ -682,7 +684,6 @@ function home() {
  <section class="notes lab-intro"><div><h2>What if trading stops?</h2><p>Compare how four strategies handle the same fees. Track the reserve hour by hour, stop income for up to 30 days, then replay the recovery.</p></div><div class="row">${btn('experiments', 'Run a reserve study', 'primary')}${route('research', 'Compare strategies')}</div></section>
  <section class="home-log"><div class="section"><h2>Latest Metabol launches</h2>${route('market', 'View market')}</div><div id="latest">Reading the public index…</div>
  <div class="row">${route('analytics', 'Compare projects')}${route('activity', 'Launch history')}${out('https://solscan.io/account/' + registry, 'Solana index')}</div></section>
- ${reserveTool()}
  <section class="notes"><h2>Reading the records</h2>
  <details><summary>How do I check what a creator chose?</summary><p>Open a token in Market. Its receipt links to the mint, creator, budget and creation transaction. Paste a signature into ${route('activity', 'Activity')} to independently read it from Solana.</p></details>
  <details><summary>Does a budget prove that tokens were burned or liquidity was added?</summary><p>No. It records the creator’s intention at launch. A completed burn or deposit has its own successful transaction. Check the mint, amounts and wallet changes in that receipt.</p></details>
@@ -699,17 +700,20 @@ function budgetChart() {
    .join(
      '',
    )}<div id="policy-note" aria-live="polite"><b>${policies[chosen][0]}.</b> ${descriptions[chosen]}</div></div>
- <p class="caption"><i>Fig. 2.</i> Select a plan. Compare its percentages above and below 72 hours of costs.</p>`
+ <p class="caption"><i>Budget.</i> Select a plan. Compare its percentages above and below 72 hours of costs.</p>`
 }
 function updateBudget() {
   const panel = $('#plan-panel')
   if (panel && page === 'home') {
     panel.innerHTML = budgetChart()
     const [name, r, l, b] = policyFor(chosen, protective)
-    $('#activity-label').textContent = name
-    const labels = $('.plate .labels').querySelectorAll('text')
-    ;[r, l, b].forEach((n, i) => (labels[i].textContent = ['Reserve ', 'Pool ', 'Burn '][i] + n + '%'))
-    anim?.setHealth(r / 100)
+    if ($('#runway-box')) {
+      refreshArea()
+      $('#activity-label').textContent = name
+      const labels = $('.plate .labels').querySelectorAll('text')
+      ;[r, l, b].forEach((n, i) => (labels[i].textContent = ['Reserve ', 'Pool ', 'Burn '][i] + n + '%'))
+      anim?.setHealth(r / 100)
+    }
   }
   if (page === 'research' && panel) {
     panel.innerHTML = budgetChart()
@@ -743,6 +747,7 @@ function indexStats() {
   const value = (n) =>
     indexState === 'ready' ? String(n) : indexState === 'loading' ? 'Reading…' : 'Unavailable'
   if (page === 'home') {
+    if (areaMode === 'launches') refreshArea()
     el.innerHTML =
       stat(nextPage ? 'Launches in view' : 'Confirmed launches', value(count)) +
       stat('Fee strategies', String(policies.length)) +
@@ -761,6 +766,53 @@ function indexStats() {
         ? 'Metabol · Reading Solana launch records'
         : 'Metabol · Launch index unavailable'
 }
+let areaMode = 'reserve',
+  areaDays = 7
+function areaPanel() {
+  return `<section id="runway-box"><div class="section"><div class="regimes area-mode" role="group" aria-label="Project chart">
+ <button data-act="area:reserve">Reserve runway</button><button data-act="area:launches">Launches</button></div>
+ <div class="regimes" role="group" aria-label="Chart period">${[1, 3, 7, 14].map((d) => `<button data-act="window:${d}">${d}D</button>`).join('')}</div></div>
+ <div id="runway-area"></div><p class="caption" id="area-caption"></p></section>`
+}
+function refreshArea() {
+  const host = $('#runway-area')
+  if (!host) return
+  const note = $('#area-caption')
+  for (const el of $('#runway-box').querySelectorAll('button[data-act]')) {
+    el.setAttribute('aria-pressed', ['window:' + areaDays, 'area:' + areaMode].includes(el.dataset.act))
+  }
+  if (areaMode === 'launches') {
+    note.innerHTML =
+      '<i>Fig. 2.</i> Cumulative launches in the loaded Solana records. ' + route('market', 'View market')
+    if (indexState !== 'ready') {
+      host.innerHTML = notice(
+        indexState === 'loading'
+          ? 'Reading the launch index…'
+          : 'Index unavailable. Try refreshing the page.',
+      )
+      return
+    }
+    const rows = launchSeries(marketRows, indexRead, areaDays)
+    const dated = marketRows.filter((x) => Number.isFinite(x.time)).length
+    if (nextPage || dated !== marketRows.length)
+      note.innerHTML += '. Only loaded, dated launches are counted.'
+    if (!dated && (marketRows.length || nextPage)) {
+      host.innerHTML = notice('No dated launches in the loaded records.')
+      return
+    }
+    drawArea(host, { rows }, areaDays)
+    return
+  }
+  note.innerHTML =
+    '<i>Fig. 2.</i> With no new fees, spending falls as reserves run low. ' +
+    btn('calculate', 'Use my costs', 'aslink')
+  try {
+    const series = reserveSeries(inputs, chosen, protective, areaDays)
+    drawArea(host, series, areaDays)
+  } catch {
+    host.innerHTML = notice('Enter a reserve and a positive hourly cost in SOL to plot your runway.')
+  }
+}
 function renderOverview() {
   if (page !== 'home') return
   ++plotKey
@@ -776,7 +828,7 @@ function renderOverview() {
     (live
       ? figures()
       : `<div class="strip"><div id="index-stats" class="stats"></div></div>
- <div class="experiment"><section class="specimen"><div class="section"><h2>Metabol’s fee model</h2><span class="muted" id="activity-label"></span></div>${plate()}<p class="caption"><i>Fig. 1.</i> The cell illustrates your fee budget. Its outline grows with the reserve share.</p></section><section id="plan-panel"></section></div>`)
+ <div class="experiment"><section class="specimen"><div class="section"><h2>Metabol’s fee model</h2><span class="muted" id="activity-label"></span></div>${plate()}<p class="caption"><i>Fig. 1.</i> The cell illustrates your fee budget. Its outline grows with the reserve share.</p></section>${areaPanel()}</div>`)
   anim = cell($('#organism'), 0)
   if (live) {
     marketData(official)
@@ -2173,6 +2225,14 @@ document.addEventListener('click', async (e) => {
         break
       }
 
+      case 'area':
+        areaMode = i
+        refreshArea()
+        break
+      case 'window':
+        areaDays = Number(i)
+        refreshArea()
+        break
       case 'switch-home':
         focusMode = focusMode === 'budget' ? 'market' : 'budget'
         renderOverview()

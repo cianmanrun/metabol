@@ -16,6 +16,10 @@ Metabol is a wallet-operated market-making interface for Solana token creators. 
 
 Solana RPC reads use PublicNode. Public endpoints can throttle or truncate history. For high traffic provision a production RPC gateway and set rpcUrl in src/records.js before rebuilding. Never put secret keys in the static bundle. Market data comes from DEX Screener. Charts use GeckoTerminal dollar closes. Before an official mint is configured the home page compares four fee budgets and reads only the Metabol launch index. Once the mint is published, the home page automatically shows its market and offers a switch back to the budget comparison. If an official pair is missing there is no substitute asset. The cell reflects the reserve percentage in budget view and observed turnover in price view. No price history is generated. Clients refresh the visible chart every minute. A listed token can lack a DEX pair until providers index its market.
 
+## Home area chart
+
+The Reserve runway view compares fixed spending against the same reduced-cost schedule as Research, with no future income. Blank inputs use a clearly labeled example in hours of full-cost coverage (120h or 48h). Enter a reserve and an hourly cost to calculate your own projection in SOL. The sidebar shows fixed-cost coverage. The Launches view counts distinct confirmed mints with timestamps in the loaded index, accumulated in hourly intervals ending at the latest read. Select 1, 3, 7 or 14 days, then drag or use the arrow keys to inspect a point. Neither view creates market records.
+
 ## Analytics and coverage
 
 The Analytics report counts wallets, launches, plans and projects launched within the last 24 hours among loaded records. Load earlier records for wider coverage. Rankings use the highest-liquidity indexed pair per mint, not unrelated benchmark markets. A missing quote does not contribute to the totals. Age is measured from the launch timestamp.
